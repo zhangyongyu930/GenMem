@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+genmem_data/
+systems/**/data/
+.DS_Store

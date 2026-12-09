@@ -1,0 +1,442 @@
+# Mem0 2.2.1 (OSS `Memory` class, V3 phased batch pipeline) expressed in GenMem.
+# Source: 3rdMem/mem0-2.2.1/mem0/memory/main.py, configs/prompts.py, utils/scoring.py.
+#
+# Operations: add (infer / raw), add_procedural, search, get, get_all, update, delete, history.
+#
+# Stores (all private to their View):
+#   messages  – SQLite `messages` table: last 10 messages per session scope
+#   memories  – vector store collection (text, embedding, hash, ids, attribution) + BM25 index
+#   entities  – `<collection>_entities`: entity text/type/embedding + linked_memory_ids
+#   history   – SQLite `history` table (ADD / UPDATE / DELETE events)
+#
+# Deviations (framework-level, documented in systems/README.md):
+#   * spaCy entity extraction  → an LLM exec plugin with the same four entity types
+#   * Qdrant sparse BM25 over lemmatised text → FTS5 BM25 over the memory text
+#   * new messages are saved at the start of `add` (Mem0 saves them in Phase 8)
+name: mem0
+description: Mem0 2.2.1 — ADD-only extraction, md5 dedup, entity store, hybrid search (semantic + BM25 + entity boost)
+
+plugins:
+  # =====================================================================  gate in
+  - name: gate_in
+    kind: gate_in
+    operations:
+      add:
+        input:
+          messages: list            # [{role, content, name?}]
+          user_id: str
+          agent_id: str?
+          run_id: str?
+          metadata: dict?
+          infer: {type: bool, default: true}
+          prompt: str?              # custom extraction instructions
+      add_procedural:
+        input:
+          messages: list
+          agent_id: str
+          user_id: str?
+          metadata: dict?
+      search:
+        input:
+          query: str
+          user_id: str
+          top_k: {type: int, default: 20}
+          threshold: {type: float, default: 0.1}
+          rerank: {type: bool, default: false}
+      get:      {input: {memory_id: str}}
+      get_all:  {input: {user_id: str, top_k: {type: int, default: 20}}}
+      update:   {input: {memory_id: str, text: str}}
+      delete:   {input: {memory_id: str}}
+      history:  {input: {memory_id: str}}
+
+  # =====================================================================  views
+  - name: messages                  # SQLite `messages` (storage.py L134, pruned to 10 per scope)
+    kind: view
+    structure: list
+    node: {scope: str, role: str, content: str, name: "str?"}
+    storage:
+      nodes: {backend: sqlite, path: messages.db}
+    rules:
+      - name: window                # Phase 0: load last 10 for the scope; Phase 8: save + prune
+        needs: [{from: gate_in.add, as: req}]
+        when: ${req.input.infer}
+        do:
+          - {let: "=fmt(${req.input}, 'agent_id={agent_id}&run_id={run_id}&user_id={user_id}')", as: scope}
+          - {recent: {n: 10, where: {scope: ${scope}}}, as: last_k}
+          - {insert: "=set(${req.input.messages}, scope=${scope})"}
+          - {filter: {where: {scope: ${scope}}}, as: in_scope}
+          - {delete: "=take(${in_scope}, max(0, len(${in_scope}) - 10))"}
+        output: {last_k: ${last_k}, req: ${req.input}}
+
+  - name: memories                  # main vector-store collection
+    kind: view
+    structure: list
+    node:
+      text: str
+      embedding: vector
+      hash: str
+      user_id: str?
+      agent_id: str?
+      run_id: str?
+      attributed_to: str?
+      role: str?
+      actor_id: str?
+      metadata: dict?
+      memory_type: str?
+    storage:
+      nodes:  {backend: sqlite, path: memories.db}
+      vector: {backend: flat, field: embedding}
+      text:   {backend: fts5, field: text}
+    rules:
+      - name: similar               # Phase 1: top-10 existing memories for the transcript
+        needs: [{from: embedder.embed_input, as: q}]
+        do:
+          - {vector_search: {vector: ${q.vector}, k: 10, where: {user_id: ${q.req.user_id}}}, as: hits}
+        output:
+          existing: "=zip(id=${hits[*].node_id}, text=${hits[*].text})"
+          parsed: ${q.parsed}
+
+      - name: save                  # Phase 4-6: md5 dedup + insert
+        needs: [{from: embedder.embed_facts, as: f}]
+        do:
+          - {insert_new: ${f.records}, key: [hash, user_id], as: added}
+        output: {added: "=pick(${added}, 'node_id', 'text', 'attributed_to')"}
+
+      - name: save_raw              # infer=False: every non-system message becomes a memory
+        needs: [{from: embedder.embed_raw, as: r}]
+        do:
+          - {insert: ${r.records}, as: added}
+        output: {added: "=pick(${added}, 'node_id', 'text', 'role', 'actor_id')"}
+
+      - name: save_procedural
+        needs: [{from: embedder.embed_procedural, as: p}]
+        do:
+          - {insert: ${p.record}, as: added}
+        output: {added: "=pick([${added}], 'node_id', 'text')"}
+
+      - name: semantic              # search step 3: top_k = max(4*top_k, 60)
+        needs: [{from: embedder.embed_query, as: q}]
+        do:
+          - vector_search:
+              vector: ${q.vector}
+              k: "=max(4 * ${q.req.top_k}, 60)"
+              where: {user_id: ${q.req.user_id}}
+            as: hits
+        output: {items: ${hits}, req: ${q.req}}
+
+      - name: keyword               # search step 4/5: BM25 + query-length-dependent sigmoid params
+        needs: [{from: gate_in.search, as: req}]
+        do:
+          - text_search:
+              query: ${req.input.query}
+              k: "=max(4 * ${req.input.top_k}, 60)"
+              where: {user_id: ${req.input.user_id}}
+            as: hits
+          - {let: "=len(tokens(${req.input.query}))", as: n}
+        output:
+          items: ${hits}
+          steep: "=if(${n} <= 3, 5, if(${n} <= 6, 7, if(${n} <= 9, 9, if(${n} <= 15, 10, 12))))"
+          mid: "=if(${n} <= 3, 0.7, if(${n} <= 6, 0.6, 0.5))"
+
+      - name: get
+        needs: [{from: gate_in.get, as: req}]
+        do:
+          - {get: ${req.input.memory_id}, as: item}
+        output: {item: ${item}}
+
+      - name: get_all
+        needs: [{from: gate_in.get_all, as: req}]
+        do:
+          - {filter: {where: {user_id: ${req.input.user_id}}, order_by: created_seq, desc: true, limit: ${req.input.top_k}}, as: items}
+        output: {items: ${items}}
+
+      - name: update                # _update_memory: re-hash, re-embed, keep identity
+        needs: [{from: embedder.embed_update, as: u}]
+        do:
+          - {get: ${u.memory_id}, as: old}
+          - {update: {id: ${u.memory_id}, set: {text: ${u.text}, embedding: ${u.vector}, hash: "=md5(${u.text})"}}, strict: true, as: updated}
+        output: {memory_id: ${u.memory_id}, old: ${old.text}, new: ${u.text}, user_id: ${old.user_id}}
+
+      - name: delete                # _delete_memory
+        needs: [{from: gate_in.delete, as: req}]
+        do:
+          - {get: ${req.input.memory_id}, as: old}
+          - {delete: ${req.input.memory_id}, as: gone}
+        output: {memory_id: ${req.input.memory_id}, old: ${old.text}, deleted: "=len(${gone}) > 0"}
+
+  - name: entities                  # `<collection>_entities`
+    kind: view
+    structure: list
+    node: {key: str, text: str, entity_type: str, embedding: vector, linked_memory_ids: list, user_id: "str?"}
+    storage:
+      nodes:  {backend: sqlite, path: entities.db}
+      vector: {backend: flat, field: embedding}
+    rules:
+      - name: link                  # Phase 7: exact normalised match, else cosine ≥ 0.95 → union links
+        needs: [{from: embedder.embed_entities, as: e}]
+        do:
+          - upsert: ${e.records}
+            key: [key, user_id]
+            similar: {field: embedding, min_score: 0.95, same: [user_id]}
+            union: [linked_memory_ids]
+            keep: [text, entity_type, embedding]
+            as: linked
+        output: {entities: "=len(${linked})"}
+
+      - name: unlink                # memory text changed / deleted → drop its id, delete orphans
+        needs: [{from: [memories.update, memories.delete], as: m}]
+        do:
+          - {update: {where: {linked_memory_ids: {contains: "${m.memory_id}"}}, remove: {linked_memory_ids: ["${m.memory_id}"]}}, as: touched}
+          - {delete: {where: {linked_memory_ids: []}}, as: orphans}
+        output:
+          # an updated memory is re-linked from its new text (same path as Phase 7)
+          added: "=if(${m.new}, [{node_id: ${m.memory_id}, text: ${m.new}}], [])"
+          user_id: ${m.user_id}
+          orphans_removed: "=len(${orphans})"
+
+      - name: boost                 # search step 6: entity boost per linked memory
+        needs: [{from: embedder.embed_query_entities, as: q}]
+        do:
+          - foreach: ${q.vectors}
+            item: v
+            collect: boosts
+            as: boosts
+            do:
+              - {vector_search: {vector: ${v}, k: 500, where: {user_id: ${q.user_id}}, min_score: 0.5}, as: hits}
+              - foreach: ${hits}
+                item: h
+                collect: b
+                as: boosts
+                do:
+                  - let: "=zip(node_id=${h.linked_memory_ids}, score=${h.score} * 0.5 / (1 + 0.001 * (len(${h.linked_memory_ids}) - 1) * (len(${h.linked_memory_ids}) - 1)))"
+                    as: b
+        output: {items: ${boosts}}
+
+  - name: history                   # SQLite `history`
+    kind: view
+    structure: list
+    node:
+      memory_id: str
+      old_memory: str?
+      new_memory: str?
+      event: str
+      is_deleted: bool
+      actor_id: str?
+      role: str?
+    storage:
+      nodes: {backend: sqlite, path: history.db}
+    rules:
+      - name: record_add
+        needs: [{from: [memories.save, memories.save_raw, memories.save_procedural], as: s}]
+        do:
+          - insert: "=zip(memory_id=${s.added[*].node_id}, new_memory=${s.added[*].text}, actor_id=${s.added[*].actor_id}, role=${s.added[*].role}, event='ADD', is_deleted=false)"
+        output:
+          added: ${s.added}
+          results: "=zip(id=${s.added[*].node_id}, memory=${s.added[*].text}, event='ADD')"
+          raw_results: "=zip(id=${s.added[*].node_id}, memory=${s.added[*].text}, event='ADD', actor_id=${s.added[*].actor_id}, role=${s.added[*].role})"
+
+      - name: record_update
+        needs: [{from: memories.update, as: u}]
+        do:
+          - {insert: {memory_id: ${u.memory_id}, old_memory: ${u.old}, new_memory: ${u.new}, event: UPDATE, is_deleted: false}}
+        output: {message: Memory updated successfully!}
+
+      - name: record_delete
+        needs: [{from: memories.delete, as: d}]
+        when: ${d.deleted}
+        do:
+          - {insert: {memory_id: ${d.memory_id}, old_memory: ${d.old}, event: DELETE, is_deleted: true}}
+        output: {message: Memory deleted successfully!}
+        else: {error: "Memory with id ${d.memory_id} not found"}
+
+      - name: list
+        needs: [{from: gate_in.history, as: req}]
+        do:
+          - {filter: {where: {memory_id: ${req.input.memory_id}}, order_by: created_seq}, as: rows}
+        output: {rows: "=omit(${rows}, 'version', 'updated_seq', 'created_seq', 'op_id')"}
+
+  # =====================================================================  exec
+  - name: embedder
+    kind: exec
+    engine: embedding
+    config: {model: text-embedding-3-small}
+    rules:
+      - name: embed_input           # Phase 1: embed the parsed transcript ("search" action)
+        needs: [{from: messages.window, as: w}]
+        do: {texts: "=lines(${w.req.messages}, '{role}: {content}')"}
+        output: {vector: ${result}, parsed: "=lines(${w.req.messages}, '{role}: {content}')", req: ${w.req}}
+
+      - name: embed_facts           # Phase 3: embed_batch of extracted memories
+        needs: [{from: extractor.extract, as: ex}]
+        when: len(${ex.memory}) > 0
+        do: {texts: ${ex.memory[*].text}}
+        output:
+          records: "=set(${ex.memory}, embedding=${result}, hash=md5(${ex.memory[*].text}), user_id=${ex.req.user_id}, agent_id=${ex.req.agent_id}, run_id=${ex.req.run_id}, metadata=${ex.req.metadata})"
+        else: {records: []}
+
+      - name: embed_raw             # infer=False path
+        needs: [{from: gate_in.add, as: req}]
+        when: not ${req.input.infer}
+        do: {texts: "=pluck(exclude(${req.input.messages}, role='system'), 'content')"}
+        output:
+          records: "=set(exclude(${req.input.messages}, role='system'), text=pluck(exclude(${req.input.messages}, role='system'), 'content'), actor_id=pluck(exclude(${req.input.messages}, role='system'), 'name'), embedding=${result}, hash=md5(pluck(exclude(${req.input.messages}, role='system'), 'content')), user_id=${req.input.user_id}, agent_id=${req.input.agent_id}, run_id=${req.input.run_id}, metadata=${req.input.metadata})"
+
+      - name: embed_procedural
+        needs: [{from: procedural.summarize, as: p}]
+        do: {texts: ${p.summary}}
+        output:
+          record: {text: ${p.summary}, embedding: ${result}, hash: "=md5(${p.summary})", agent_id: ${p.req.agent_id}, user_id: ${p.req.user_id}, metadata: ${p.req.metadata}, memory_type: procedural_memory}
+
+      - name: embed_entities
+        needs: [{from: entity_extractor.from_memories, as: m}]
+        when: len(${m.mentions}) > 0
+        do: {texts: ${m.mentions[*].entity.text}}
+        output:
+          records: "=zip(key=lower(strip(${m.mentions[*].entity.text})), text=${m.mentions[*].entity.text}, entity_type=${m.mentions[*].entity.type}, embedding=${result}, linked_memory_ids=wrap(${m.mentions[*].node_id}), user_id=${m.user_id})"
+        else: {records: []}
+
+      - name: embed_query
+        needs: [{from: gate_in.search, as: req}]
+        do: {texts: ${req.input.query}}
+        output: {vector: ${result}, req: ${req.input}}
+
+      - name: embed_query_entities
+        needs: [{from: query_entities.extract, as: qe}]
+        when: len(${qe.entities}) > 0
+        do: {texts: "=take(unique(${qe.entities}), 8)"}
+        output: {vectors: ${result}, user_id: ${qe.user_id}}
+        else: {vectors: [], user_id: ${qe.user_id}}
+
+      - name: embed_update
+        needs: [{from: gate_in.update, as: req}]
+        do: {texts: ${req.input.text}}
+        output: {vector: ${result}, memory_id: ${req.input.memory_id}, text: ${req.input.text}}
+
+  - name: extractor                 # Phase 2: ADDITIVE_EXTRACTION_PROMPT
+    kind: exec
+    engine: llm
+    config: {model: gpt-5-mini, temperature: 0}
+    rules:
+      - name: extract
+        needs:
+          - {from: messages.window, as: ctx}
+          - {from: memories.similar, as: sim}
+        retry: 2
+        do:
+          system: prompts/additive_extraction.md
+          prompt: prompts/extraction_user.md
+          vars:
+            last_k: "=join(truncate(fmt(${ctx.last_k}, '{role}: {content}'), 300))"
+            existing: ${sim.existing}
+            new_messages: ${sim.parsed}
+            custom: "=if(${ctx.req.prompt}, '## Custom Instructions\n' + ${ctx.req.prompt}, '')"
+          output_schema:
+            memory: [{id: str, text: str, attributed_to: "enum(user,assistant)", "linked_memory_ids?": [str]}]
+        output: {memory: ${result.memory}, req: ${ctx.req}}
+
+  - name: procedural                # PROCEDURAL_MEMORY_SYSTEM_PROMPT path
+    kind: exec
+    engine: llm
+    config: {model: gpt-5-mini}
+    rules:
+      - name: summarize
+        needs: [{from: gate_in.add_procedural, as: req}]
+        do:
+          vars: {conversation: "=lines(${req.input.messages}, '{role}: {content}')"}
+          prompt: prompts/procedural.md
+          output_schema: {summary: str}
+        output: {summary: ${result.summary}, req: ${req.input}}
+
+  - name: entity_extractor          # replaces spaCy extract_entities_batch
+    kind: exec
+    engine: llm
+    config: {model: gpt-5-mini}
+    rules:
+      - name: from_memories
+        needs: [{from: [history.record_add, entities.unlink], as: h}]
+        when: len(${h.added}) > 0
+        do:
+          map: ${h.added}
+          item: mem
+          vars: {texts: "1. ${mem.text}"}
+          prompt: prompts/entities.md
+          output_schema: {items: [{index: int, entities: [{text: str, type: "enum(PROPER,QUOTED,TOPIC,IDENTIFIER)"}]}]}
+        output:
+          mentions: "=explode(set(${h.added}, entities=pluck(flatten(${result[*].items}), 'entities')), 'entities', as='entity')"
+          user_id: "=coalesce(${h.user_id}, ${h.added[0].user_id})"
+        else: {mentions: [], user_id: null}
+
+  - name: query_entities            # search step 1: extract_entities(query)
+    kind: exec
+    engine: llm
+    config: {model: gpt-5-mini}
+    rules:
+      - name: extract
+        needs: [{from: gate_in.search, as: req}]
+        do:
+          prompt: prompts/query_entities.md
+          output_schema: {entities: [str]}
+        output: {entities: "=take(${result.entities}, 8)", user_id: ${req.input.user_id}}
+
+  - name: scorer                    # utils/scoring.py score_and_rank
+    kind: exec
+    engine: rrf
+    rules:
+      - name: rank
+        needs:
+          - {from: memories.semantic, as: s}
+          - {from: memories.keyword,  as: k}
+          - {from: entities.boost,    as: b}
+        do:
+          mode: formula
+          lists: {sem: ${s.items}, bm25: ${k.items}, boost: ${b.items}}
+          candidates: sem
+          min: {sem: ${s.req.threshold}}
+          formula: "min((${score.sem} + if(${score.bm25} > 0, sigmoid(${score.bm25}, ${k.steep}, ${k.mid}), 0) + ${score.boost}) / (1 + if(${any.bm25}, 1, 0) + if(${any.boost}, 0.5, 0)), 1)"
+          limit: ${s.req.top_k}
+        output: {items: ${result}, query: ${s.req.query}, rerank: ${s.req.rerank}, top_k: ${s.req.top_k}}
+
+  - name: reranker                  # optional reranker (cohere / llm / …) – lexical here
+    kind: exec
+    engine: rerank
+    rules:
+      - name: rerank
+        needs: [{from: scorer.rank, as: r}]
+        when: ${r.rerank}
+        do: {query: ${r.query}, candidates: ${r.items}, field: text, top_k: ${r.top_k}}
+        output: {items: ${result}}
+        else: {items: ${r.items}}
+
+  # =====================================================================  gate out
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - name: add
+        needs: [{from: history.record_add, as: h}]
+        output: {results: ${h.results}}
+      - name: add_procedural
+        needs: [{from: history.record_add, as: h}]
+        output: {results: ${h.results}}
+      - name: search
+        needs: [{from: reranker.rerank, as: r}]
+        output:
+          results: "=zip(id=${r.items[*].node_id}, memory=${r.items[*].text}, hash=${r.items[*].hash}, created_at=${r.items[*].created_at}, updated_at=${r.items[*].updated_at}, user_id=${r.items[*].user_id}, score=${r.items[*].score})"
+      - name: get
+        needs: [{from: memories.get, as: g}]
+        output: "=if(${g.item}, {id: ${g.item.node_id}, memory: ${g.item.text}, hash: ${g.item.hash}, created_at: ${g.item.created_at}, updated_at: ${g.item.updated_at}, user_id: ${g.item.user_id}, metadata: ${g.item.metadata}}, null)"
+      - name: get_all
+        needs: [{from: memories.get_all, as: g}]
+        output: {results: "=zip(id=${g.items[*].node_id}, memory=${g.items[*].text}, hash=${g.items[*].hash}, created_at=${g.items[*].created_at}, user_id=${g.items[*].user_id})"}
+      - name: update
+        needs: [{from: history.record_update, as: h}]
+        output: ${h}
+      - name: update_failed
+        returns_for: update
+        needs: [{from: memories.update#error, as: err}]
+        output: {error: ${err.message}}
+      - name: delete
+        needs: [{from: history.record_delete, as: h}]
+        output: ${h}
+      - name: history
+        needs: [{from: history.list, as: h}]
+        output: ${h.rows}

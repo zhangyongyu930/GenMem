@@ -1,0 +1,605 @@
+# Honcho 3.8.0 expressed in GenMem.
+# Source: src/deriver/*, src/crud/{document,representation,peer_card}.py, src/utils/{summarizer,search}.py,
+#         src/dreamer/*, src/dialectic/*, src/routers/*.
+#
+# Operations: add_messages, chat (dialectic), get_context, search, get_representation,
+#             get_peer_card, set_peer_card, get_summaries, dream (also auto-scheduled by threshold)
+#
+# Views:
+#   messages     – session messages (seq_in_session, token_count, embedding; FTS for full-text search)
+#   conclusions  – "documents": observations at levels explicit / deductive / inductive / contradiction,
+#                  per (observer, observed) collection; graph edges derived_from = document_sources
+#   collections  – one node per (observer, observed): peer card + dream bookkeeping
+#   summaries    – short / long rolling session summaries
+#
+# Deviations (see systems/README.md): the deriver runs once per add_messages call instead of on
+# 512-token work units; only self-observation (observer = observed = sender) is derived; semantic
+# dedup keeps the existing document and reinforces it (times_derived += 1).
+name: honcho
+description: Honcho 3.8.0 — explicit-observation deriver with dedup, rolling summaries, dreamer (deduction / induction / peer card), dialectic chat, hybrid search
+
+plugins:
+  # =====================================================================  gate in
+  - name: gate_in
+    kind: gate_in
+    operations:
+      add_messages:
+        input:
+          session_id: str
+          messages: list              # [{peer_id, content, metadata?}]
+      chat:
+        input:
+          peer_id: str
+          query: str
+          target: str?
+          session_id: str?
+          reasoning_level: {type: str, default: low}   # minimal | low | medium | high | max
+      get_context:
+        input:
+          session_id: str
+          tokens: {type: int, default: 2000}
+          peer_target: str?
+          summary: {type: bool, default: true}
+      search:
+        input:
+          query: str
+          session_id: str?
+          peer_id: str?
+          limit: {type: int, default: 10}
+      get_representation:
+        input:
+          peer_id: str
+          target: str?
+          search_query: str?
+          max_conclusions: {type: int, default: 25}
+      get_peer_card:
+        input: {peer_id: str, target: "str?"}
+      set_peer_card:
+        input: {peer_id: str, target: "str?", peer_card: list}
+      get_summaries:
+        input: {session_id: str}
+      dream:
+        input: {observer: str, observed: "str?"}
+
+  # =====================================================================  views
+  - name: messages
+    kind: view
+    node:
+      session_id: str
+      peer_id: str
+      content: str
+      seq_in_session: int
+      token_count: int
+      embedding: vector
+      metadata: dict?
+    storage:
+      nodes:  {backend: sqlite, path: messages.db}
+      vector: {backend: flat, field: embedding}
+      text:   {backend: fts5, field: content}
+    rules:
+      - name: store                   # POST /sessions/{id}/messages
+        needs: [{from: embedder.embed_messages, as: e}]
+        do:
+          - {recent: {n: 10, where: {session_id: "${e.req.session_id}"}}, as: before}
+          - foreach: "=set(${e.req.messages}, embedding=${e.vectors})"
+            item: m
+            collect: inserted
+            as: inserted
+            do:
+              - {count: {where: {session_id: "${e.req.session_id}"}}, as: n}
+              - insert: "=merge(${m}, session_id=${e.req.session_id}, seq_in_session=${n} + 1, token_count=approx_tokens(${m.content}))"
+                as: inserted
+        output:
+          session_id: ${e.req.session_id}
+          inserted: ${inserted}
+          # deriver batch: new messages plus preceding context, each with its idx
+          batch: "=enumerate(concat(pick(${before}, 'node_id', 'peer_id', 'content', 'created_at'), pick(${inserted}, 'node_id', 'peer_id', 'content', 'created_at')), 'idx')"
+          peers: "=unique(${inserted[*].peer_id})"
+          first_seq: "${inserted[0].seq_in_session}"
+          last_seq: "=${inserted[-1].seq_in_session}"
+          short_due: "=div(${inserted[-1].seq_in_session}, 20) > div(${inserted[0].seq_in_session} - 1, 20)"
+          long_due: "=div(${inserted[-1].seq_in_session}, 60) > div(${inserted[0].seq_in_session} - 1, 60)"
+
+      - name: summary_window          # summarize_if_needed: messages (seq-N, seq] for the crossed multiple of N
+        needs: [{from: messages.store, as: s}]
+        when: ${s.short_due} or ${s.long_due}
+        do:
+          - {let: "=div(${s.last_seq}, 20) * 20", as: short_at}
+          - {let: "=div(${s.last_seq}, 60) * 60", as: long_at}
+          - {filter: {where: {session_id: "${s.session_id}", seq_in_session: {gt: "=${short_at} - 20", lte: "${short_at}"}}, order_by: seq_in_session}, as: short_msgs}
+          - {filter: {where: {session_id: "${s.session_id}", seq_in_session: {gt: "=${long_at} - 60", lte: "${long_at}"}}, order_by: seq_in_session}, as: long_msgs}
+        output:
+          session_id: ${s.session_id}
+          short_due: ${s.short_due}
+          long_due: ${s.long_due}
+          short_at: ${short_at}
+          long_at: ${long_at}
+          short_msgs: "=pick(${short_msgs}, 'peer_id', 'content')"
+          long_msgs: "=pick(${long_msgs}, 'peer_id', 'content')"
+
+      - name: chat_history            # dialectic: <session_history> when a session is given
+        needs: [{from: collections.chat_start, as: s}]
+        do:
+          - {recent: {n: 30, where: {session_id: "${s.session_id}"}}, as: hist, when: "${s.session_id}", else: []}
+        output: "=merge(${s}, history=take_tokens(pick(${hist}, 'peer_id', 'content'), 2000, 'content', true))"
+
+      - name: for_context             # get_context: messages after the summary, filling the budget
+        needs: [{from: summaries.for_context, as: c}]
+        do:
+          - filter:
+              where: {session_id: "${c.session_id}", seq_in_session: {gt: "=coalesce(${c.summary.message_seq}, 0)"}}
+              order_by: seq_in_session
+            as: after
+        output: "=merge(${c}, messages=take_tokens(pick(${after}, 'node_id', 'peer_id', 'content', 'seq_in_session', 'created_at'), ${c.budget} - approx_tokens(${c.summary.content}), 'content', true))"
+
+      - name: semantic                # utils/search.py: semantic arm, limit × 2
+        needs: [{from: embedder.embed_search, as: q}]
+        do:
+          - {vector_search: {vector: "${q.vector}", k: "=${q.req.limit} * 2", where: "${q.where}"}, as: hits}
+        output: {items: ${hits}}
+
+      - name: fulltext                # full-text arm, limit × 2
+        needs: [{from: embedder.embed_search, as: q}]
+        do:
+          - {text_search: {query: "${q.req.query}", k: "=${q.req.limit} * 2", where: "${q.where}"}, as: hits}
+        output: {items: ${hits}}
+
+  - name: conclusions                 # "documents"
+    kind: view
+    structure: graph
+    node:
+      content: str
+      content_key: str
+      level: str                      # explicit | deductive | inductive | contradiction
+      observer: str
+      observed: str
+      session_id: str?
+      times_derived: int
+      embedding: vector
+      message_ids: list?
+      premises: list?
+      sources: list?
+      pattern_type: str?
+      confidence: str?
+    edges:
+      - {type: derived_from}          # document_sources: derived → source
+    storage:
+      nodes:  {backend: sqlite, path: conclusions.db}
+      vector: {backend: flat, field: embedding}
+      text:   {backend: fts5, field: content}
+    rules:
+      - name: save_explicit           # RepresentationManager.save_representation + create_documents(dedup)
+        needs: [{from: embedder.embed_observations, as: o}]
+        do:
+          # source_indices → cited message ids (conclusion_source_messages)
+          - foreach: ${o.items}
+            item: it
+            collect: ids
+            as: message_ids
+            do:
+              - {let: "=[lookup(${o.batch}, 'idx', coalesce(${it.obs.source_indices}, []), 'node_id')]", as: ids}
+          - insert_new: "=zip(content=${o.items[*].obs.content}, content_key=lower(strip(${o.items[*].obs.content})), level='explicit', observer=${o.items[*].peer}, observed=${o.items[*].peer}, session_id=${o.session_id}, times_derived=1, embedding=${o.vectors}, message_ids=${message_ids})"
+            key: [content_key, level, observer, observed, session_id]
+            similar: {field: embedding, min_score: 0.95, same: [level, observer, observed, session_id]}
+            on_existing: {inc: {times_derived: 1}}
+            existing_as: reinforced
+            as: created
+        output:
+          created: "=pick(${created}, 'node_id', 'content', 'observer', 'observed')"
+          reinforced: "=len(${reinforced})"
+          counts: "=zip(observer=unique(${created[*].observer}))"
+          created_by_peer: ${created[*].observer}
+
+      - name: dream_input             # dreamer: recent explicit + existing derived observations
+        needs: [{from: [gate_in.dream, collections.bump], as: t}]
+        when: "coalesce(${t.dream_due}, true)"
+        do:
+          - {let: "=coalesce(${t.input.observer}, ${t.observer})", as: observer}
+          - {let: "=coalesce(${t.input.observed}, ${t.observed}, ${observer})", as: observed}
+          - {filter: {where: {observer: "${observer}", observed: "${observed}", level: explicit}, order_by: created_seq, desc: true, limit: 50}, as: explicit}
+          - {filter: {where: {observer: "${observer}", observed: "${observed}", level: {ne: explicit}}, order_by: created_seq, desc: true, limit: 50}, as: derived}
+        output:
+          observer: ${observer}
+          observed: ${observed}
+          explicit: "=pick(${explicit}, 'node_id', 'content', 'created_at')"
+          derived: "=pick(${derived}, 'node_id', 'content', 'level')"
+
+      - name: apply_deduction
+        needs: [{from: embedder.embed_deductive, as: d}]
+        do:
+          - insert_new: "=zip(content=${d.items[*].content}, content_key=lower(strip(${d.items[*].content})), level='deductive', observer=${d.s.observer}, observed=${d.s.observed}, times_derived=1, embedding=${d.vectors}, premises=${d.items[*].premises}, sources=${d.items[*].source_ids})"
+            key: [content_key, level, observer, observed]
+            similar: {field: embedding, min_score: 0.95, same: [level, observer, observed]}
+            on_existing: {inc: {times_derived: 1}}
+            as: created
+          - foreach: ${created}
+            item: c
+            do:
+              - {link: {from: "${c.node_id}", to: "=coalesce(${c.sources}, [])", type: derived_from}}
+          # knowledge updates: the superseded observations are removed (Honcho soft-deletes)
+          - {delete: {where: {node_id: {in: "${d.delete_ids}"}, observer: "${d.s.observer}", observed: "${d.s.observed}"}}, as: deleted}
+          - {filter: {where: {observer: "${d.s.observer}", observed: "${d.s.observed}"}, order_by: created_seq, desc: true, limit: 60}, as: all_obs}
+        output: "=merge(${d.s}, deductive_created=len(${created}), deleted=len(${deleted}), card_add=${d.card_add}, card_remove=${d.card_remove}, observations=pick(${all_obs}, 'node_id', 'content', 'level'))"
+
+      - name: apply_induction
+        needs: [{from: embedder.embed_inductive, as: d}]
+        do:
+          - insert_new: "=zip(content=${d.items[*].content}, content_key=lower(strip(${d.items[*].content})), level='inductive', observer=${d.s.observer}, observed=${d.s.observed}, times_derived=1, embedding=${d.vectors}, sources=${d.items[*].source_ids}, pattern_type=${d.items[*].pattern_type}, confidence=${d.items[*].confidence})"
+            key: [content_key, level, observer, observed]
+            similar: {field: embedding, min_score: 0.95, same: [level, observer, observed]}
+            on_existing: {inc: {times_derived: 1}}
+            as: created
+          - foreach: ${created}
+            item: c
+            do:
+              - {link: {from: "${c.node_id}", to: "=coalesce(${c.sources}, [])", type: derived_from}}
+          - {count: {where: {observer: "${d.s.observer}", observed: "${d.s.observed}", level: explicit}}, as: explicit_count}
+        output: "=merge(omit(${d.s}, 'observations'), inductive_created=len(${created}), explicit_count=${explicit_count})"
+
+      - name: chat_search             # dialectic prefetch / search_memory tool
+        needs: [{from: embedder.embed_dialectic, as: s}]
+        do:
+          - {vector_search: {vector: "${s.vector}", k: "${s.top_k}", where: {observer: "${s.observer}", observed: "${s.observed}", level: explicit}}, as: explicit}
+          - {vector_search: {vector: "${s.vector}", k: "${s.top_k}", where: {observer: "${s.observer}", observed: "${s.observed}", level: {in: [deductive, inductive, contradiction]}}}, as: derived}
+        output: "=merge(omit(${s}, 'vector'), evidence=unique(concat(${s.evidence}, pick(concat(${explicit}, ${derived}), 'node_id', 'level', 'content', 'created_at')), 'node_id'))"
+
+      - name: representation          # crud/representation.py: semantic + most-derived + recent
+        needs: [{from: [embedder.embed_rep_query, collections.for_context], as: r}]
+        do:
+          - {let: "=coalesce(${r.max_conclusions}, 25)", as: total}
+          - vector_search: {vector: "${r.vector}", k: "=div(${total}, 3)", where: {observer: "${r.observer}", observed: "${r.observed}"}}
+            when: ${r.vector}
+            else: []
+            as: semantic
+          - {filter: {where: {observer: "${r.observer}", observed: "${r.observed}"}, order_by: times_derived, desc: true, limit: "=if(${r.vector}, div(${total}, 3), div(${total}, 2))"}, as: most_derived}
+          - {filter: {where: {observer: "${r.observer}", observed: "${r.observed}"}, order_by: created_seq, desc: true, limit: "${total}"}, as: recent}
+          - {let: "=take(unique(concat(${semantic}, ${most_derived}, ${recent}), 'node_id'), ${total})", as: chosen}
+        output: "=merge(omit(${r}, 'vector'), representation=join(['## Explicit', lines(filter(${chosen}, level='explicit'), '[{created_at}] {content}'), '## Deductive', lines(filter(${chosen}, level='deductive'), '[{created_at}] {content}'), '## Inductive', lines(filter(${chosen}, level='inductive'), '[{created_at}] {content}'), '## Contradiction', lines(filter(${chosen}, level='contradiction'), '[{created_at}] {content}')]))"
+
+  - name: collections                 # (observer, observed) collection: peer card + dream bookkeeping
+    kind: view
+    node:
+      observer: str
+      observed: str
+      peer_card: list
+      explicit_count: int
+      last_dream_count: int
+      last_dream_at: str?
+    storage:
+      nodes: {backend: sqlite, path: collections.db}
+    rules:
+      - name: bump                    # after saving explicit observations: check the dream threshold
+        needs: [{from: conclusions.save_explicit, as: s}]
+        do:
+          - foreach: "=unique(${s.created_by_peer})"
+            item: peer
+            collect: c
+            as: touched
+            do:
+              - upsert: {observer: "${peer}", observed: "${peer}", peer_card: [], explicit_count: "=count(${s.created}, observer=${peer})", last_dream_count: 0}
+                key: [observer, observed]
+                keep: [peer_card, last_dream_count, last_dream_at]
+                inc: {explicit_count: "=count(${s.created}, observer=${peer})"}
+                as: c
+        # DOCUMENT_THRESHOLD = 50 new explicit observations since the last dream
+        output:
+          dream_due: "=len(${touched}) > 0 and ${touched[0].explicit_count} - ${touched[0].last_dream_count} >= 50"
+          observer: "${touched[0].observer}"
+          observed: "${touched[0].observed}"
+
+      - name: card_for_dream
+        needs: [{from: conclusions.dream_input, as: d}]
+        do:
+          - {filter: {where: {observer: "${d.observer}", observed: "${d.observed}"}}, as: c}
+        output: "=merge(${d}, card=coalesce(${c[0].peer_card}, []))"
+
+      - name: apply_card              # edit_peer_card{add, remove}: refused if a removed entry is not on the card
+        needs: [{from: conclusions.apply_deduction, as: d}]
+        do:
+          - {filter: {where: {observer: "${d.observer}", observed: "${d.observed}"}}, as: c}
+          - {let: "=coalesce(${c[0].peer_card}, [])", as: card}
+          - {let: "=len(minus(coalesce(${d.card_remove}, []), ${card})) == 0", as: ok}
+          - upsert:
+              observer: "${d.observer}"
+              observed: "${d.observed}"
+              peer_card: "=take(unique(concat(minus(${card}, coalesce(${d.card_remove}, [])), grep(coalesce(${d.card_add}, []), '^(IDENTITY|ATTRIBUTE|RELATIONSHIP|INSTRUCTION): .{1,190}$'))), 40)"
+              explicit_count: 0
+              last_dream_count: 0
+            key: [observer, observed]
+            keep: [explicit_count, last_dream_count, last_dream_at]
+            when: ${ok}
+            as: updated
+        output: "=merge(${d}, card=coalesce(${updated.peer_card}, ${card}), card_edit_refused=not ${ok})"
+
+      - name: mark_dreamed            # orchestrator: last_dream_at / last_dream_document_count
+        needs: [{from: conclusions.apply_induction, as: d}]
+        do:
+          - update: {where: {observer: "${d.observer}", observed: "${d.observed}"}, set: {last_dream_count: "${d.explicit_count}", last_dream_at: "${$now}"}}
+            as: marked
+        output: "=pick(${d}, 'observer', 'observed', 'deductive_created', 'inductive_created', 'deleted', 'card', 'card_edit_refused')"
+
+      - name: get_card
+        needs: [{from: gate_in.get_peer_card, as: req}]
+        do:
+          - {filter: {where: {observer: "${req.input.peer_id}", observed: "=coalesce(${req.input.target}, ${req.input.peer_id})"}}, as: c}
+        output: {peer_card: "${c[0].peer_card}"}
+
+      - name: set_card
+        needs: [{from: gate_in.set_peer_card, as: req}]
+        do:
+          - upsert: {observer: "${req.input.peer_id}", observed: "=coalesce(${req.input.target}, ${req.input.peer_id})", peer_card: "${req.input.peer_card}", explicit_count: 0, last_dream_count: 0}
+            key: [observer, observed]
+            keep: [explicit_count, last_dream_count, last_dream_at]
+            as: c
+        output: {peer_card: "${c.peer_card}"}
+
+      - name: chat_start              # dialectic preflight: observer = peer, observed = target or peer
+        needs: [{from: gate_in.chat, as: req}]
+        do:
+          - {let: "=coalesce(${req.input.target}, ${req.input.peer_id})", as: observed}
+          - {filter: {where: {observer: "${req.input.peer_id}", observed: "${observed}"}}, as: c}
+        output:
+          observer: ${req.input.peer_id}
+          observed: ${observed}
+          query: ${req.input.query}
+          session_id: ${req.input.session_id}
+          card: "=coalesce(${c[0].peer_card}, [])"
+          iteration: 0
+          max_iterations: "=get({minimal: 1, low: 5, medium: 2, high: 4, max: 10}, ${req.input.reasoning_level}, 5)"
+          top_k: "=if(${req.input.reasoning_level} == 'minimal', 10, 25)"
+          search_query: ${req.input.query}
+          evidence: []
+
+      - name: for_context
+        needs: [{from: messages.for_context, as: c}]
+        do:
+          - {filter: {where: {observer: "=coalesce(${c.peer_target}, '')", observed: "=coalesce(${c.peer_target}, '')"}}, as: card}
+        output: "=merge(${c}, observer=${c.peer_target}, observed=${c.peer_target}, peer_card=${card[0].peer_card}, vector=null, max_conclusions=25)"
+
+  - name: summaries
+    kind: view
+    node: {session_id: str, summary_type: str, content: str, message_seq: int, token_count: int}
+    storage:
+      nodes: {backend: sqlite, path: summaries.db}
+    rules:
+      - name: previous
+        needs: [{from: messages.summary_window, as: w}]
+        do:
+          - {filter: {where: {session_id: "${w.session_id}", summary_type: short}}, as: s}
+          - {filter: {where: {session_id: "${w.session_id}", summary_type: long}}, as: l}
+        output: "=merge(${w}, prev_short=coalesce(${s[0].content}, ''), prev_long=coalesce(${l[0].content}, ''))"
+
+      - name: save
+        needs: [{from: [summarizer.short, summarizer.long], as: s}]
+        do:
+          - upsert: {session_id: "${s.session_id}", summary_type: "${s.summary_type}", content: "${s.content}", message_seq: "${s.last_seq}", token_count: "=approx_tokens(${s.content})"}
+            key: [session_id, summary_type]
+            as: saved
+        output: {summary_type: "${saved.summary_type}", message_seq: "${saved.message_seq}"}
+
+      - name: for_context             # 40% of the budget goes to the summary; prefer long if it fits
+        needs: [{from: gate_in.get_context, as: req}]
+        do:
+          - {filter: {where: {session_id: "${req.input.session_id}", summary_type: short}}, as: s}
+          - {filter: {where: {session_id: "${req.input.session_id}", summary_type: long}}, as: l}
+        output:
+          session_id: ${req.input.session_id}
+          peer_target: ${req.input.peer_target}
+          budget: ${req.input.tokens}
+          summary: "=if(not ${req.input.summary}, null, if(${l[0].token_count} and ${l[0].token_count} <= ${req.input.tokens} * 0.4 and ${l[0].token_count} > coalesce(${s[0].token_count}, 0), pick(${l[0]}, 'content', 'message_seq', 'summary_type', 'token_count'), if(${s[0]}, pick(${s[0]}, 'content', 'message_seq', 'summary_type', 'token_count'), null)))"
+
+      - name: list
+        needs: [{from: gate_in.get_summaries, as: req}]
+        do:
+          - {filter: {where: {session_id: "${req.input.session_id}"}}, as: all}
+        output:
+          short_summary: "=if(len(filter(${all}, summary_type='short')) > 0, pick(first(filter(${all}, summary_type='short')), 'content', 'message_seq', 'token_count'), null)"
+          long_summary: "=if(len(filter(${all}, summary_type='long')) > 0, pick(first(filter(${all}, summary_type='long')), 'content', 'message_seq', 'token_count'), null)"
+
+  # =====================================================================  exec
+  - name: embedder
+    kind: exec
+    engine: embedding
+    config: {model: text-embedding-3-small}
+    rules:
+      - name: embed_messages
+        needs: [{from: gate_in.add_messages, as: req}]
+        do: {texts: "${req.input.messages[*].content}"}
+        output: {vectors: ${result}, req: ${req.input}}
+
+      - name: embed_observations
+        needs: [{from: deriver.derive, as: d}]
+        when: len(${d.items}) > 0
+        do: {texts: "${d.items[*].obs.content}"}
+        output: {vectors: ${result}, items: "${d.items}", batch: "${d.batch}", session_id: "${d.session_id}"}
+        else: {vectors: [], items: [], batch: [], session_id: "${d.session_id}"}
+
+      - name: embed_deductive
+        needs: [{from: deducer.deduce, as: d}]
+        when: len(${d.items}) > 0
+        do: {texts: "${d.items[*].content}"}
+        output: "=merge(${d}, vectors=${result})"
+        else: "=merge(${d}, vectors=[])"
+
+      - name: embed_inductive
+        needs: [{from: inducer.induce, as: d}]
+        when: len(${d.items}) > 0
+        do: {texts: "${d.items[*].content}"}
+        output: "=merge(${d}, vectors=${result})"
+        else: "=merge(${d}, vectors=[])"
+
+      - name: embed_dialectic         # prefetch query, then each search_memory tool call
+        needs: [{from: [messages.chat_history, dialectic.step], as: s}]
+        when: not ${s.done}
+        do: {texts: "${s.search_query}"}
+        output: "=merge(${s}, vector=${result})"
+
+      - name: embed_rep_query
+        needs: [{from: gate_in.get_representation, as: req}]
+        when: ${req.input.search_query}
+        do: {texts: "${req.input.search_query}"}
+        output: {vector: "${result}", observer: "${req.input.peer_id}", observed: "=coalesce(${req.input.target}, ${req.input.peer_id})", max_conclusions: "${req.input.max_conclusions}"}
+        else: {vector: null, observer: "${req.input.peer_id}", observed: "=coalesce(${req.input.target}, ${req.input.peer_id})", max_conclusions: "${req.input.max_conclusions}"}
+
+      - name: embed_search
+        needs: [{from: gate_in.search, as: req}]
+        do: {texts: "${req.input.query}"}
+        output:
+          vector: ${result}
+          req: ${req.input}
+          where: "=merge(if(${req.input.session_id}, {session_id: ${req.input.session_id}}, {}), if(${req.input.peer_id}, {peer_id: ${req.input.peer_id}}, {}))"
+
+  - name: deriver                     # deriver/deriver.py: one call per observed peer
+    kind: exec
+    engine: llm
+    config: {model: gpt-5.4-mini, temperature: 0}
+    rules:
+      - name: derive
+        needs: [{from: messages.store, as: s}]
+        retry: 3
+        do:
+          map: ${s.peers}
+          item: peer
+          vars:
+            batch_block: "=join(fmt(set(${s.batch}, target=str(equals(${s.batch[*].peer_id}, ${peer}))), '<message idx=\"{idx}\" peer=\"{peer_id}\" target=\"{target}\" time=\"{created_at}\">{content}</message>'))"
+          prompt: prompts/deriver.md
+          output_schema: {explicit: [{source_indices: [int], content: str}]}
+        output:
+          session_id: ${s.session_id}
+          batch: ${s.batch}
+          items: "=explode(zip(peer=${s.peers}, explicit=${result[*].explicit}), 'explicit', as='obs')"
+
+  - name: summarizer                  # utils/summarizer.py (plain-text output)
+    kind: exec
+    engine: llm
+    config: {model: gpt-5.4-mini}
+    rules:
+      - name: short
+        needs: [{from: summaries.previous, as: p}]
+        when: ${p.short_due}
+        do:
+          vars: {conversation: "=lines(${p.short_msgs}, '{peer_id}: {content}')"}
+          prompt: prompts/short_summary.md
+          json: false
+        output: {session_id: "${p.session_id}", summary_type: short, content: "${result.text}", last_seq: "${p.short_at}"}
+      - name: long
+        needs: [{from: summaries.previous, as: p}]
+        when: ${p.long_due}
+        do:
+          vars: {conversation: "=lines(${p.long_msgs}, '{peer_id}: {content}')"}
+          prompt: prompts/long_summary.md
+          json: false
+        output: {session_id: "${p.session_id}", summary_type: long, content: "${result.text}", last_seq: "${p.long_at}"}
+
+  - name: deducer                     # dreamer DeductionSpecialist
+    kind: exec
+    engine: llm
+    config: {model: gpt-5.4-mini, max_tokens: 8192}
+    rules:
+      - name: deduce
+        needs: [{from: collections.card_for_dream, as: s}]
+        retry: 2
+        do:
+          vars:
+            hints: ""
+            card_rules: prompts/peer_card_rules.md
+            card_block: "=join(${s.card})"
+            explicit_block: "=lines(${s.explicit}, '[{node_id}] {content}')"
+            derived_block: "=lines(${s.derived}, '[{node_id}] ({level}) {content}')"
+          prompt: prompts/deduction.md
+          output_schema:
+            deductive: [{content: str, source_ids: [str], premises: [str]}]
+            "delete_ids?": [str]
+            "card_add?": [str]
+            "card_remove?": [str]
+        output:
+          s: ${s}
+          items: "${result.deductive}"
+          delete_ids: "=coalesce(${result.delete_ids}, [])"
+          card_add: "=coalesce(${result.card_add}, [])"
+          card_remove: "=coalesce(${result.card_remove}, [])"
+
+  - name: inducer                     # dreamer InductionSpecialist
+    kind: exec
+    engine: llm
+    config: {model: gpt-5.4-mini}
+    rules:
+      - name: induce
+        needs: [{from: collections.apply_card, as: s}]
+        retry: 2
+        do:
+          vars: {obs_block: "=lines(${s.observations}, '[{node_id}] ({level}) {content}')"}
+          prompt: prompts/induction.md
+          output_schema:
+            inductive: [{content: str, source_ids: [str], "sources?": [str], pattern_type: "enum(preference,behavior,personality,tendency,correlation)", confidence: "enum(medium,high,low)"}]
+        output:
+          s: ${s}
+          # source_ids must resolve to ≥ 2 real observations (agent_tools.py)
+          items: "=${result.inductive}"
+
+  - name: dialectic                   # dialectic/core.py tool loop (search_memory)
+    kind: exec
+    engine: llm
+    config: {model: gpt-5.4-mini}
+    rules:
+      - name: step
+        needs: [{from: conclusions.chat_search, as: s}]
+        do:
+          vars:
+            card_block: "=if(len(${s.card}) > 0, join(${s.card}), '(empty)')"
+            history_block: "=if(len(coalesce(${s.history}, [])) > 0, '<session_history>\n' + lines(${s.history}, '{peer_id}: {content}') + '\n</session_history>', '')"
+            evidence_block: "=lines(${s.evidence}, '[{node_id}] ({level}) {content}')"
+            force_line: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: answer now with done=true.', '')"
+          prompt: prompts/dialectic.md
+          output_schema: {done: bool, answer: str, "search_query?": str}
+        output: "=merge(${s}, iteration=${s.iteration} + 1, done=${result.done} or ${s.iteration} + 1 >= ${s.max_iterations}, answer=${result.answer}, search_query=coalesce(${result.search_query}, ${s.search_query}))"
+
+  - name: fuser
+    kind: exec
+    engine: rrf
+    rules:
+      - name: fuse                    # RRF k=60, truncated to limit
+        needs:
+          - {from: messages.semantic, as: sem}
+          - {from: messages.fulltext, as: ft}
+          - {from: embedder.embed_search, as: q}
+        do: {lists: ["${sem.items}", "${ft.items}"], k: 60, limit: "${q.req.limit}"}
+        output: {items: "=pick(${result}, 'node_id', 'session_id', 'peer_id', 'content', 'seq_in_session', 'created_at', 'score')"}
+
+  # =====================================================================  gate out
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - name: add_messages
+        needs: [{from: messages.store, as: s}]
+        output: "=zip(id=${s.inserted[*].node_id}, content=${s.inserted[*].content}, peer_id=${s.inserted[*].peer_id}, session_id=${s.session_id}, seq_in_session=${s.inserted[*].seq_in_session}, token_count=${s.inserted[*].token_count}, created_at=${s.inserted[*].created_at})"
+      - name: chat
+        needs: [{from: dialectic.step, as: s}]
+        when: ${s.done}
+        output: {content: "${s.answer}", evidence: {conclusions: "${s.evidence[*].content}"}}
+      - name: get_context
+        needs: [{from: conclusions.representation, as: r}]
+        output:
+          id: ${r.session_id}
+          messages: ${r.messages}
+          summary: ${r.summary}
+          peer_representation: "=if(${r.peer_target}, ${r.representation}, null)"
+          peer_card: ${r.peer_card}
+      - name: search
+        needs: [{from: fuser.fuse, as: f}]
+        output: ${f.items}
+      - name: get_representation
+        needs: [{from: conclusions.representation, as: r}]
+        output: {representation: "${r.representation}"}
+      - name: get_peer_card
+        needs: [{from: collections.get_card, as: c}]
+        output: ${c}
+      - name: set_peer_card
+        needs: [{from: collections.set_card, as: c}]
+        output: ${c}
+      - name: get_summaries
+        needs: [{from: summaries.list, as: s}]
+        output: ${s}
+      - name: dream
+        needs: [{from: collections.mark_dreamed, as: d}]
+        output: ${d}

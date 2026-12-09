@@ -1,0 +1,124 @@
+# spec.md §10.3 — the Mem0 add/search example, kept as close to the spec text as possible.
+# Only two additions (see spec §10.4 / §11.2):
+#   * extractor.extract declares output_schema (lets the engine validate + the mock LLM answer)
+#   * embedder.embed_facts has `else:` so an empty extraction still reaches gate_out.add
+name: mem0_spec_example
+plugins:
+  # ---------- 门控 Plugin（发） ----------
+  - name: gate_in
+    kind: gate_in
+    operations:
+      add:    {input: {messages: list}}
+      search: {input: {query: str, k: int}}
+
+  # ---------- View Plugin：会话消息 ----------
+  - name: session
+    kind: view
+    structure: list
+    node: {role: str, content: str}
+    storage:
+      nodes: {backend: sqlite, path: data/session.db}
+    rules:
+      - name: append
+        needs: [{from: gate_in.add, as: req}]
+        do:
+          - {insert: ${req.input.messages}}
+          - {recent: 10, as: recent}
+        output: {recent: ${recent}}
+
+  # ---------- View Plugin：事实库 ----------
+  - name: fact_store
+    kind: view
+    structure: list
+    node: {text: str, embedding: vector, hash: str}
+    storage:
+      nodes:  {backend: sqlite, path: data/facts.db}
+      vector: {backend: sqlite-vec, field: embedding}
+      text:   {backend: fts5, field: text}
+    rules:
+      - name: similar
+        needs: [{from: embedder.embed_input, as: q}]
+        do:
+          - {vector_search: {vector: ${q.vector}, k: 10}, as: hits}
+        output: {items: ${hits}}
+
+      - name: save
+        needs: [{from: embedder.embed_facts, as: f}]
+        do:
+          - {insert_new: ${f.facts}, key: hash, as: added}
+        output: {added: ${added}}
+
+      - name: vector_hits
+        needs: [{from: embedder.embed_query, as: q}]
+        do:
+          - {vector_search: {vector: ${q.vector}, k: ${q.k}}, as: hits}
+        output: {items: ${hits}}
+
+      - name: text_hits
+        needs: [{from: gate_in.search, as: req}]
+        do:
+          - {text_search: {query: ${req.input.query}, k: ${req.input.k}}, as: hits}
+        output: {items: ${hits}}
+
+  # ---------- 执行 Plugin：embedding ----------
+  - name: embedder
+    kind: exec
+    engine: embedding
+    config: {model: text-embedding-3-small}
+    rules:
+      - name: embed_input
+        needs: [{from: gate_in.add, as: req}]
+        do: {texts: ${req.input.messages[*].content}, join: true}
+        output: {vector: ${result}}
+
+      - name: embed_facts
+        needs: [{from: extractor.extract, as: ex}]
+        when: len(${ex.facts}) > 0
+        do: {texts: ${ex.facts[*].text}}
+        output:
+          facts: zip(${ex.facts}, embedding=${result}, hash=md5(${ex.facts[*].text}))
+        else: {facts: []}
+
+      - name: embed_query
+        needs: [{from: gate_in.search, as: req}]
+        do: {texts: ${req.input.query}}
+        output: {vector: ${result}, k: ${req.input.k}}
+
+  # ---------- 执行 Plugin：LLM 抽取 ----------
+  - name: extractor
+    kind: exec
+    engine: llm
+    config: {model: deepseek-chat, temperature: 0}
+    rules:
+      - name: extract
+        needs:
+          - {from: session.append,     as: ctx}
+          - {from: fact_store.similar, as: sim}
+        do:
+          prompt: prompts/additive_extraction.md
+          output_schema: {facts: [{text: str}]}
+        retry: 2
+        output: ${result}          # 约定 prompt 要求模型返回 {"facts": [...]}
+
+  # ---------- 执行 Plugin：RRF 融合 ----------
+  - name: fuser
+    kind: exec
+    engine: rrf
+    rules:
+      - name: fuse
+        needs:
+          - {from: fact_store.vector_hits, as: v}
+          - {from: fact_store.text_hits,   as: t}
+        do: {lists: [${v.items}, ${t.items}], k: 60}
+        output: {items: ${result}}
+
+  # ---------- 门控 Plugin（收） ----------
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - name: add
+        needs: [{from: fact_store.save, as: saved}]
+        output: ${saved}
+      - name: search
+        needs: [{from: fuser.fuse, as: res}]
+        output: ${res.items}

@@ -1,0 +1,351 @@
+# Letta 0.16.8 memory subsystem expressed in GenMem.
+# Source: letta/agents/letta_agent_v3.py, services/tool_executor/core_tool_executor.py,
+#         schemas/memory.py (Memory.compile), services/summarizer/*, groups/sleeptime_multi_agent_v4.py
+#
+# Operations: send_message (agent step loop with memory tools), create_block, get_blocks,
+#             insert_archival, search_archival, list_messages
+#
+# Views:
+#   blocks    – core memory blocks (label, value, limit, description, read_only)
+#   archival  – archival passages (text, embedding, tags)
+#   messages  – recall memory: every message; `in_context` marks the context window; role=summary rows
+#
+# The agent loop is a bounded message cycle:
+#   blocks.render → agent.step (LLM) → embedder.embed_tool_args → blocks.apply → archival.apply
+#   → messages.apply → loop.next (→ blocks.render) | loop.finish (→ gate_out)
+# Each View executes the tools that touch its own storage, so every tool call is a declared action.
+# After the turn: sliding-window compaction (summarizer) and, every 5 turns, the sleep-time agent.
+#
+# Deviations (see systems/README.md): JSON tool-call protocol instead of native function calling;
+# compaction triggers on in-context message count (30) instead of 90% of the context window tokens.
+name: letta
+description: Letta 0.16.8 — core memory blocks + archival + recall memory, agent tool loop, sliding-window summarization, sleep-time memory agent
+
+plugins:
+  # =====================================================================  gate in
+  - name: gate_in
+    kind: gate_in
+    operations:
+      send_message:
+        input:
+          message: str
+          max_steps: {type: int, default: 5}
+      create_block:
+        input:
+          label: str
+          value: {type: str, default: ""}
+          limit: {type: int, default: 100000}
+          description: str?
+          read_only: {type: bool, default: false}
+      get_blocks: {input: {}}
+      insert_archival:
+        input: {text: str, tags: list?}
+      search_archival:
+        input:
+          query: str
+          top_k: {type: int, default: 5}
+          tags: list?
+      list_messages:
+        input: {limit: {type: int, default: 20}}
+
+  # =====================================================================  views
+  - name: blocks
+    kind: view
+    node: {label: str, value: str, limit: int, description: "str?", read_only: bool}
+    storage:
+      nodes: {backend: sqlite, path: blocks.db}
+    rules:
+      - name: create
+        needs: [{from: gate_in.create_block, as: req}]
+        do:
+          - {upsert: "${req.input}", key: label, as: b}
+        output: "=pick(${b}, 'label', 'value', 'limit', 'description', 'read_only')"
+
+      - name: list
+        needs: [{from: gate_in.get_blocks, as: req}]
+        do:
+          - {filter: {}, as: all}
+        output: {blocks: "=pick(${all}, 'label', 'value', 'limit', 'description', 'read_only')"}
+
+      - name: render                  # Memory.compile → <memory_blocks> (rebuilt each step: edits are visible)
+        needs: [{from: [messages.user_turn, loop.next], as: s}]
+        do:
+          - {filter: {}, as: all}
+        output: "=merge(${s}, memory_text='<memory_blocks>\nThe following memory blocks are currently engaged in your core memory unit:\n\n' + join(fmt(set(${all}, chars=lengths(${all[*].value})), '<{label}>\n<description>\n{description}\n</description>\n<metadata>\n- read_only={read_only}\n- chars_current={chars}\n- chars_limit={limit}\n</metadata>\n<value>\n{value}\n</value>\n</{label}>'), '\n\n') + '\n</memory_blocks>')"
+
+      - name: apply                   # core_tool_executor: block-editing tools
+        needs: [{from: embedder.embed_tool_args, as: s}]
+        do:
+          - foreach: "=filter(${s.calls}, name=['core_memory_append', 'core_memory_replace', 'memory_replace', 'memory_insert', 'memory_rethink'])"
+            item: c
+            collect: r
+            as: results
+            do:
+              - update: {where: {label: "${c.args.label}"}, append: {value: "${c.args.content}"}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'core_memory_append'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_content}", new: "${c.args.new_content}"}}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'core_memory_replace'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_string}", new: "${c.args.new_string}", unique: true}}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_replace'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, insert_line: {value: {line: "=coalesce(${c.args.insert_line}, -1)", text: "${c.args.new_string}"}}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_insert'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, set: {value: "${c.args.new_memory}"}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_rethink'
+                as: u
+              - let: "={tool: ${c.name}, ok: len(${u_errors}) == 0, result: if(len(${u_errors}) > 0, 'Error: ' + ${u_errors[0].error}, 'Memory block ' + ${c.args.label} + ' updated.')}"
+                as: r
+        output: "=merge(${s}, results=${results})"
+
+      - name: for_sleeptime
+        needs: [{from: messages.sleeptime_window, as: w}]
+        do:
+          - {filter: {read_only: false}, as: editable}
+        output: "=merge(${w}, memory_text=join(fmt(${editable}, '<{label}>\n{value}\n</{label}>'), '\n'))"
+
+      - name: apply_sleeptime         # sleeptime agent: memory_replace / memory_insert / memory_rethink
+        needs: [{from: sleeper.edit, as: e}]
+        do:
+          - foreach: ${e.edits}
+            item: c
+            collect: r
+            as: results
+            do:
+              - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_string}", new: "${c.args.new_string}", unique: true}}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_replace'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, insert_line: {value: {line: "=coalesce(${c.args.insert_line}, -1)", text: "${c.args.new_string}"}}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_insert'
+                as: u
+              - update: {where: {label: "${c.args.label}"}, set: {value: "${c.args.new_memory}"}, only_if: {read_only: {ne: true}}}
+                when: ${c.name} == 'memory_rethink'
+                as: u
+              - {let: "={tool: ${c.name}, ok: len(coalesce(${u_errors}, [])) == 0}", as: r}
+        output: {edits: "=len(${results})", applied: "=count(${results}, ok=true)"}
+
+  - name: archival
+    kind: view
+    node: {text: str, embedding: vector, tags: list}
+    storage:
+      nodes:  {backend: sqlite, path: archival.db}
+      vector: {backend: flat, field: embedding}
+      text:   {backend: fts5, field: text}
+    rules:
+      - name: apply                   # archival_memory_insert / archival_memory_search
+        needs: [{from: blocks.apply, as: s}]
+        do:
+          - {insert: "=zip(text=${s.ins[*].args.content}, embedding=${s.ins_vecs}, tags=coalesce(${s.ins[*].args.tags}, []))", as: inserted}
+          - foreach: ${s.srch}
+            item: c
+            collect: r
+            as: searched
+            do:
+              - vector_search: {vector: "=${s.srch_vecs}[${index}]", k: "=coalesce(${c.args.top_k}, 5)", where: "=if(${c.args.tags}, {tags: {in: ${c.args.tags}}}, {})"}
+                as: hits
+              - {let: "={tool: 'archival_memory_search', ok: true, result: zip(timestamp=${hits[*].created_at}, content=${hits[*].text}, tags=${hits[*].tags})}", as: r}
+          - {count: {}, as: archival_count}
+        output: "=merge(${s}, results=concat(${s.results}, zip(tool='archival_memory_insert', ok=true, result=fmt(${inserted}, 'Stored passage {node_id}.')), ${searched}), archival_count=${archival_count})"
+
+      - name: insert                  # API: passage insert
+        needs: [{from: embedder.embed_passage, as: p}]
+        do:
+          - {insert: {text: "${p.text}", embedding: "${p.vector}", tags: "=coalesce(${p.tags}, [])"}, as: passage}
+        output: {id: "${passage.node_id}", text: "${passage.text}", tags: "${passage.tags}"}
+
+      - name: search                  # API: archival search (native: cosine distance, tags post-filter)
+        needs: [{from: embedder.embed_archival_query, as: q}]
+        do:
+          - vector_search: {vector: "${q.vector}", k: "${q.top_k}", where: "=if(${q.tags}, {tags: {in: ${q.tags}}}, {})"}
+            as: hits
+        output: {results: "=zip(id=${hits[*].node_id}, timestamp=${hits[*].created_at}, content=${hits[*].text}, tags=${hits[*].tags}, score=${hits[*].score})"}
+
+  - name: messages                    # recall memory
+    kind: view
+    node: {role: str, content: str, turn: int, in_context: bool, tool_calls: "list?"}
+    storage:
+      nodes: {backend: sqlite, path: messages.db}
+      text:  {backend: fts5, field: content}
+    rules:
+      - name: user_turn               # append the user message, load the context window
+        needs: [{from: gate_in.send_message, as: req}]
+        do:
+          - {count: {where: {role: user}}, as: n_user}
+          - {insert: {role: user, content: "${req.input.message}", turn: "=${n_user} + 1", in_context: true}}
+          - {filter: {where: {in_context: true, role: summary}}, as: summary}
+          - {filter: {where: {in_context: true, role: {in: [user, assistant]}}, order_by: created_seq}, as: history}
+          - {count: {}, as: recall_count}
+        output:
+          message: ${req.input.message}
+          turn: "=${n_user} + 1"
+          max_steps: ${req.input.max_steps}
+          step: 0
+          now: ${$now}
+          summary: "=coalesce(${summary[-1].content}, '')"
+          history: "=pick(${history}, 'role', 'content')"
+          recall_count: ${recall_count}
+          archival_count: 0
+          trace: []
+          results: []
+
+      - name: apply                   # conversation_search + persist this step's messages
+        needs: [{from: archival.apply, as: s}]
+        do:
+          - foreach: "=filter(${s.calls}, name='conversation_search')"
+            item: c
+            collect: r
+            as: searched
+            do:
+              - text_search: {query: "${c.args.query}", k: "=coalesce(${c.args.limit}, 5)", where: {role: {in: [user, assistant]}}}
+                as: hits
+              - {let: "={tool: 'conversation_search', ok: true, result: zip(timestamp=${hits[*].created_at}, role=${hits[*].role}, content=${hits[*].content})}", as: r}
+          - insert: {role: assistant, content: "=coalesce(${s.reply}, ${s.thinking}, '')", turn: "${s.turn}", in_context: true, tool_calls: "${s.calls}"}
+          - insert: {role: tool, content: "=json(concat(${s.results}, ${searched}))", turn: "${s.turn}", in_context: false}
+            when: len(${s.calls}) > 0
+        output: "=merge(${s}, results=concat(${s.results}, ${searched}), trace=concat(${s.trace}, [{step: ${s.step}, thinking: ${s.thinking}, calls: ${s.calls}, results: concat(${s.results}, ${searched})}]))"
+
+      - name: compaction_check        # sliding window: evict the oldest 30% of the context
+        needs: [{from: loop.finish, as: f}]
+        do:
+          - {filter: {where: {in_context: true, role: {in: [user, assistant]}}, order_by: created_seq}, as: ctx}
+          - {filter: {where: {in_context: true, role: summary}}, as: prev}
+        when: "true"
+        output:
+          due: "=len(${ctx}) > 30"
+          evict_ids: "=pluck(take(${ctx}, floor(len(${ctx}) * 0.3)), 'node_id')"
+          transcript: "=lines(take(${ctx}, floor(len(${ctx}) * 0.3)), '{role}: {content}')"
+          evicted: "=floor(len(${ctx}) * 0.3)"
+          previous_summary: "=coalesce(${prev[-1].content}, '(none)')"
+          previous_ids: "=pluck(${prev}, 'node_id')"
+
+      - name: apply_summary           # package_summarize_message_no_counts → role=summary message
+        needs: [{from: summarizer.summarize, as: s}]
+        do:
+          - {update: {ids: "${s.evict_ids}", set: {in_context: false}}}
+          - {update: {ids: "${s.previous_ids}", set: {in_context: false}}}
+          - insert: {role: summary, turn: 0, in_context: true, content: "=json({type: 'system_alert', message: 'Note: ' + str(${s.evicted}) + ' messages have been hidden from view due to conversation memory constraints. The following is a summary of the previous messages:\n ' + ${s.summary}, time: ${$now}})"}
+            as: summary
+        output: {summary_id: "${summary.node_id}", evicted: "${s.evicted}"}
+
+      - name: sleeptime_window        # SleeptimeManager(frequency=5): messages since the last run
+        needs: [{from: loop.finish, as: f}]
+        when: mod(${f.turn}, 5) == 0
+        do:
+          - {filter: {where: {turn: {gt: "=${f.turn} - 5"}, role: {in: [user, assistant]}}, order_by: created_seq}, as: recent}
+        output: {turn: "${f.turn}", transcript: "=lines(${recent}, '{role}: {content}')"}
+
+      - name: list
+        needs: [{from: gate_in.list_messages, as: req}]
+        do:
+          - {recent: "${req.input.limit}", as: msgs}
+        output: {messages: "=pick(${msgs}, 'node_id', 'role', 'content', 'turn', 'in_context', 'created_at')"}
+
+  # =====================================================================  exec
+  - name: agent                       # LettaAgentV3 step: one LLM call per loop iteration
+    kind: exec
+    engine: llm
+    config: {model: claude-sonnet-5-5, temperature: 0.7}
+    rules:
+      - name: step
+        needs: [{from: blocks.render, as: s}]
+        retry: 2
+        do:
+          system: prompts/system.md
+          vars:
+            memory_text: ${s.memory_text}
+            summary_text: "=if(${s.summary}, 'Summary of earlier conversation:\n' + ${s.summary} + '\n', '')"
+            history_text: "=lines(${s.history}, '{role}: {content}')"
+            tool_results_text: "=if(len(${s.trace}) > 0, 'Tool calls so far this turn:\n' + join(fmt(${s.trace}, 'step {step}: {calls} -> {results}')), '')"
+          prompt: prompts/step.md
+          output_schema:
+            thinking: str
+            "message?": str
+            "tool_calls?": [{name: str, args: dict}]
+        output: "=merge(${s}, step=${s.step} + 1, thinking=${result.thinking}, calls=coalesce(${result.tool_calls}, []), reply=coalesce(get(get(first(filter(coalesce(${result.tool_calls}, []), name='send_message')), 'args'), 'message'), ${result.message}), results=[])"
+
+  - name: summarizer
+    kind: exec
+    engine: llm
+    config: {model: claude-haiku-5-5}
+    rules:
+      - name: summarize
+        needs: [{from: messages.compaction_check, as: c}]
+        when: ${c.due}
+        do:
+          vars: {transcript: "${c.transcript}"}
+          prompt: prompts/summarizer.md
+          json: false
+        output: "=merge(${c}, summary=truncate(${result.text}, 50000))"
+
+  - name: sleeper                     # sleeptime agent (single pass of memory edits)
+    kind: exec
+    engine: llm
+    config: {model: claude-haiku-5-5}
+    rules:
+      - name: edit
+        needs: [{from: blocks.for_sleeptime, as: w}]
+        do:
+          vars: {memory_text: "${w.memory_text}", transcript: "${w.transcript}"}
+          prompt: prompts/sleeptime.md
+          output_schema: {"edits?": [{name: "enum(memory_rethink,memory_insert,memory_replace)", args: dict}]}
+        output: {edits: "=coalesce(${result.edits}, [])"}
+
+  - name: embedder
+    kind: exec
+    engine: embedding
+    config: {model: text-embedding-3-small}
+    rules:
+      - name: embed_tool_args         # archival tools need vectors before the View can run them
+        needs: [{from: agent.step, as: s}]
+        do: {texts: "=concat(pluck(pluck(filter(${s.calls}, name='archival_memory_insert'), 'args'), 'content'), pluck(pluck(filter(${s.calls}, name='archival_memory_search'), 'args'), 'query'))"}
+        when: len(filter(${s.calls}, name=['archival_memory_insert', 'archival_memory_search'])) > 0
+        output: "=merge(${s}, ins=filter(${s.calls}, name='archival_memory_insert'), srch=filter(${s.calls}, name='archival_memory_search'), ins_vecs=take(${result}, len(filter(${s.calls}, name='archival_memory_insert'))), srch_vecs=skip(${result}, len(filter(${s.calls}, name='archival_memory_insert'))))"
+        else: "=merge(${s}, ins=[], srch=[], ins_vecs=[], srch_vecs=[])"
+
+      - name: embed_passage
+        needs: [{from: gate_in.insert_archival, as: req}]
+        do: {texts: "${req.input.text}"}
+        output: {vector: "${result}", text: "${req.input.text}", tags: "${req.input.tags}"}
+
+      - name: embed_archival_query
+        needs: [{from: gate_in.search_archival, as: req}]
+        do: {texts: "${req.input.query}"}
+        output: {vector: "${result}", top_k: "${req.input.top_k}", tags: "${req.input.tags}"}
+
+  - name: loop                        # tool rules: send_message is terminal, other tools continue
+    kind: exec
+    engine: transform
+    rules:
+      - name: next
+        needs: [{from: messages.apply, as: s}]
+        when: len(${s.calls}) > 0 and len(filter(${s.calls}, name='send_message')) == 0 and ${s.step} < ${s.max_steps}
+        output: "=merge(${s}, history=concat(${s.history}, if(${s.reply}, [{role: 'assistant', content: ${s.reply}}], [])))"
+      - name: finish
+        needs: [{from: messages.apply, as: s}]
+        when: not (len(${s.calls}) > 0 and len(filter(${s.calls}, name='send_message')) == 0 and ${s.step} < ${s.max_steps})
+        output: {reply: "=coalesce(${s.reply}, '')", turn: "${s.turn}", steps: "${s.step}", trace: "${s.trace}"}
+
+  # =====================================================================  gate out
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - name: send_message
+        needs: [{from: loop.finish, as: f}]
+        output: {reply: "${f.reply}", steps: "${f.steps}", tool_calls: "=flatten(${f.trace[*].calls})"}
+      - name: create_block
+        needs: [{from: blocks.create, as: b}]
+        output: ${b}
+      - name: get_blocks
+        needs: [{from: blocks.list, as: b}]
+        output: ${b.blocks}
+      - name: insert_archival
+        needs: [{from: archival.insert, as: p}]
+        output: ${p}
+      - name: search_archival
+        needs: [{from: archival.search, as: s}]
+        output: ${s.results}
+      - name: list_messages
+        needs: [{from: messages.list, as: m}]
+        output: ${m.messages}

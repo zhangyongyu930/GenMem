@@ -1,0 +1,4 @@
+pyyaml>=6
+numpy>=1.24
+httpx>=0.24      # only needed for the real (non-mock) LLM / embedding providers
+pytest>=7        # tests

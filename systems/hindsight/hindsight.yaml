@@ -1,0 +1,537 @@
+# Hindsight 1.3.1 (hindsight-api-slim) expressed in GenMem.
+# Source: engine/retain/*, engine/memories/pg/{recall,link_expansion,entity_resolver}.py,
+#         engine/consolidation/*, engine/reflect/*, engine/search/{fusion,reranking}.py
+#
+# Operations: retain, recall, reflect, consolidate (also auto-triggered after retain and
+#             scheduled hourly), set_bank, create_mental_model, refresh_mental_model, list_mental_models
+#
+# Views:
+#   documents      – documents + chunks (delta retain by content hash)
+#   memory (graph) – memory_units (world / experience / observation) + entities as nodes;
+#                    edges: temporal, semantic, caused_by, mentions (unit→entity), derived_from (obs→fact)
+#   bank           – mission + disposition traits (skepticism / literalism / empathy, 1-5)
+#   mental_models  – pinned reflect queries with their refreshed content
+#
+# Deviations (see systems/README.md): pg_trgm entity resolution → exact case-insensitive match;
+# cross-encoder → lexical reranker; LLM temporal-query analyzer → explicit start/end inputs.
+name: hindsight
+description: Hindsight 1.3.1 — fact extraction, entity/semantic/temporal/causal graph, 4-way recall + RRF + rerank, consolidation into observations, agentic reflect
+
+plugins:
+  # =====================================================================  gate in
+  - name: gate_in
+    kind: gate_in
+    operations:
+      retain:
+        input:
+          content: str
+          context: str?
+          timestamp: str?            # ISO; defaults to now
+          document_id: str?
+          tags: list?
+      recall:
+        input:
+          query: str
+          types: {type: list, default: [world, experience]}
+          budget: {type: str, default: mid}        # low | mid | high → 100 / 300 / 1000 per arm
+          max_tokens: {type: int, default: 4096}
+          rerank: {type: bool, default: true}
+          start_date: str?            # temporal arm window (query_timestamp / temporal_window)
+          end_date: str?
+      reflect:
+        input:
+          query: str
+          context: str?
+          max_iterations: {type: int, default: 3}
+      consolidate:
+        input: {batch_size: {type: int, default: 8}}
+        schedule: {every: 3600}
+      set_bank:
+        input:
+          mission: str?
+          disposition: dict?          # {skepticism, literalism, empathy} each 1-5
+      create_mental_model:
+        input: {name: str, source_query: str}
+      refresh_mental_model:
+        input: {name: str}
+      list_mental_models:
+        input: {}
+
+  # =====================================================================  views
+  - name: documents
+    kind: view
+    node: {kind: str, document_id: str, text: str, hash: str, context: "str?", chunk_index: "int?", tags: "list?"}
+    storage:
+      nodes: {backend: sqlite, path: documents.db}
+    rules:
+      - name: store                   # upsert document; re-chunk only when the content hash changed
+        needs: [{from: gate_in.retain, as: req}]
+        do:
+          - {let: "=coalesce(${req.input.document_id}, ${$op_id})", as: doc_id}
+          - {filter: {where: {kind: document, document_id: "${doc_id}", hash: "=md5(${req.input.content})"}}, as: same}
+          - {upsert: {kind: document, document_id: "${doc_id}", text: "${req.input.content}", hash: "=md5(${req.input.content})", context: "${req.input.context}", tags: "${req.input.tags}"}, key: [kind, document_id]}
+          - {delete: {where: {kind: chunk, document_id: "${doc_id}"}}, when: "len(${same}) == 0"}
+          - insert: "=zip(kind='chunk', document_id=${doc_id}, text=chunk(${req.input.content}, 3000), chunk_index=range(len(chunk(${req.input.content}, 3000))), context=${req.input.context})"
+            when: "len(${same}) == 0"
+            as: chunks
+            else: []
+        output:
+          changed: "=len(${same}) == 0"
+          chunks: ${chunks}
+          req: ${req.input}
+          document_id: ${doc_id}
+          event_date: "=coalesce(${req.input.timestamp}, ${$now})"
+
+  - name: bank
+    kind: view
+    node: {bank: str, mission: "str?", disposition: "dict?"}
+    storage:
+      nodes: {backend: sqlite, path: bank.db}
+    rules:
+      - name: set
+        needs: [{from: gate_in.set_bank, as: req}]
+        do:
+          - {upsert: {bank: default, mission: "${req.input.mission}", disposition: "${req.input.disposition}"}, key: bank, as: profile}
+        output: ${profile}
+
+      - name: for_retain
+        needs: [{from: documents.store, as: d}]
+        do:
+          - {filter: {where: {bank: default}}, as: p}
+        output: {mission: "${p[0].mission}", doc: ${d}}
+
+      - name: reflect_start           # initial loop state for reflect / mental-model refresh
+        needs: [{from: [gate_in.reflect, mental_models.refresh_start], as: t}]
+        do:
+          - {filter: {where: {bank: default}}, as: p}
+        output:
+          question: "=coalesce(${t.input.query}, ${t.question})"
+          context: "=coalesce(${t.input.context}, '')"
+          mode: "=coalesce(${t.mode}, 'reflect')"
+          model_name: ${t.name}
+          max_iterations: "=coalesce(${t.input.max_iterations}, 3)"
+          iteration: 0
+          evidence: []
+          search_query: "=coalesce(${t.input.query}, ${t.question})"
+          mission: ${p[0].mission}
+          disposition: "=coalesce(${p[0].disposition}, {skepticism: 3, literalism: 3, empathy: 3})"
+
+  - name: mental_models
+    kind: view
+    node: {name: str, source_query: str, content: "str?", last_refreshed_at: "str?", history: "list?"}
+    storage:
+      nodes: {backend: sqlite, path: mental_models.db}
+      text:  {backend: fts5, fields: [name, source_query, content]}
+    rules:
+      - name: create
+        needs: [{from: gate_in.create_mental_model, as: req}]
+        do:
+          - {upsert: {name: "${req.input.name}", source_query: "${req.input.source_query}", history: []}, key: name, keep: [history, content], as: m}
+        output: {name: "${m.name}"}
+
+      - name: refresh_start
+        needs: [{from: [gate_in.refresh_mental_model, mental_models.create], as: t}]
+        do:
+          - {filter: {where: {name: "=coalesce(${t.input.name}, ${t.name})"}}, as: m}
+        output: {mode: refresh, name: "${m[0].name}", question: "${m[0].source_query}"}
+
+      - name: attach                  # reflect retrieval ladder: mental models first
+        needs: [{from: bank.reflect_start, as: s}]
+        do:
+          - {text_search: {query: "${s.question}", k: 5}, as: models}
+        output: "=merge(${s}, models=pick(exclude(${models}, name=${s.model_name}), 'name', 'content'))"
+
+      - name: save                    # refresh: store the reflect answer as the model content
+        needs: [{from: reflector.step, as: s}]
+        when: ${s.done} and ${s.mode} == 'refresh'
+        do:
+          - {filter: {where: {name: "${s.model_name}"}}, as: old}
+          - update: {where: {name: "${s.model_name}"}, set: {content: "${s.answer}", last_refreshed_at: "${$now}"}, append: {history: "=coalesce(${old[0].content}, '')"}}
+            as: updated
+        output: {name: "${s.model_name}", content: "${s.answer}"}
+
+      - name: list
+        needs: [{from: gate_in.list_mental_models, as: req}]
+        do:
+          - {filter: {}, as: all}
+        output: {models: "=pick(${all}, 'name', 'source_query', 'content', 'last_refreshed_at')"}
+
+  - name: memory                      # memory_units + entities + memory_links
+    kind: view
+    structure: graph
+    node:
+      kind: str                       # unit | entity | observation
+      text: str
+      embedding: vector
+      fact_type: str?                 # world | experience | observation
+      fact_kind: str?                 # event | conversation
+      what: str?
+      context: str?
+      document_id: str?
+      chunk_index: int?
+      pos: int?
+      event_date: str?
+      occurred_start: str?
+      occurred_end: str?
+      mentioned_at: str?
+      entities: list?
+      causal_relations: list?
+      tags: list?
+      consolidated: bool?
+      proof_count: int?
+      source_memory_ids: list?
+      history: list?
+      name: str?                      # entities: canonical (lower-cased) name
+      mention_count: int?
+    edges:
+      - {type: temporal}
+      - {type: semantic}
+      - {type: caused_by}
+      - {type: mentions}
+      - {type: derived_from}
+    storage:
+      nodes:  {backend: sqlite, path: memory.db}
+      vector: {backend: flat, field: embedding}
+      text:   {backend: fts5, field: text}
+    rules:
+      # ---------------------------------------------------------------- retain
+      - name: retain
+        needs: [{from: embedder.embed_units, as: u}]
+        do:
+          - {insert: ${u.units}, as: units}
+          - foreach: ${units}
+            item: unit
+            do:
+              # semantic links: top-50 same-type units with cosine ≥ 0.7 (links.py:570)
+              - vector_search: {vector: "=${u.vectors}[${index}]", k: 50, min_score: 0.7, exclude: "${unit.node_id}", where: {kind: unit, fact_type: "${unit.fact_type}"}}
+                as: similar
+              - link: "=zip(from=${unit.node_id}, to=${similar[*].node_id}, type='semantic', weight=${similar[*].score})"
+              # temporal links: same type within 24h, weight max(0.3, 1 - Δh/24), bidirectional (links.py:446)
+              - filter:
+                  where:
+                    kind: unit
+                    fact_type: "${unit.fact_type}"
+                    node_id: {ne: "${unit.node_id}"}
+                    event_date: {gte: "=date_add(${unit.event_date}, hours=-24)", lte: "=date_add(${unit.event_date}, hours=24)"}
+                  limit: 20
+                as: near
+              - foreach: ${near}
+                item: n
+                do:
+                  - link: {from: "${unit.node_id}", to: "${n.node_id}", type: temporal, bidirectional: true, weight: "=max(0.3, 1 - hours_between(${unit.event_date}, ${n.event_date}) / 24)"}
+              # entity resolution: exact case-insensitive canonical name; mention_count += 1
+              - foreach: ${unit.entities}
+                item: ent
+                do:
+                  - upsert: {kind: entity, name: "=lower(strip(${ent}))", text: "${ent}", mention_count: 1}
+                    key: [kind, name]
+                    inc: {mention_count: 1}
+                    keep: [text, mention_count]
+                    as: e
+                  - link: {from: "${unit.node_id}", to: "${e.node_id}", type: mentions, weight: 1.0}
+              # causal links from the LLM's target_index (same chunk), weight 1.0
+              - foreach: "=coalesce(${unit.causal_relations}, [])"
+                item: rel
+                do:
+                  - link: {from: "${unit.node_id}", to: "=filter(${units}, chunk_index=${unit.chunk_index}, pos=${rel.target_index})", type: caused_by, weight: 1.0}
+        output: {unit_ids: "${units[*].node_id}", count: "=len(${units})"}
+
+      # ---------------------------------------------------------------- recall arms
+      - name: semantic
+        needs: [{from: embedder.embed_recall, as: q}]
+        do:
+          - vector_search: {vector: "${q.vector}", k: "${q.budget}", min_score: 0.3, where: {kind: unit, fact_type: {in: "${q.req.types}"}}}
+            as: hits
+        output: {items: ${hits}}
+
+      - name: bm25
+        needs: [{from: embedder.embed_recall, as: q}]
+        do:
+          - text_search: {query: "${q.req.query}", k: "${q.budget}", where: {kind: unit, fact_type: {in: "${q.req.types}"}}}
+            as: hits
+        output: {items: ${hits}}
+
+      - name: graph                   # link_expansion: seeds → entity / semantic / causal neighbours
+        needs: [{from: embedder.embed_recall, as: q}]
+        do:
+          - vector_search: {vector: "${q.vector}", k: 20, min_score: 0.3, where: {kind: unit}}
+            as: seeds
+          - spread:
+              seeds: ${seeds}
+              types: {mentions: 1.0, semantic: 1.0, caused_by: 2.0}
+              decay: 0.5
+              depth: 2
+              k: "${q.budget}"
+              where: {kind: unit, fact_type: {in: "${q.req.types}"}}
+            as: hits
+        output: {items: ${hits}}
+
+      - name: temporal                # only with a time window: in-window ANN → spread over temporal/causal links
+        needs: [{from: embedder.embed_recall, as: q}]
+        when: ${q.req.start_date} or ${q.req.end_date}
+        do:
+          - vector_search:
+              vector: "${q.vector}"
+              k: 10
+              min_score: 0.1
+              where: {kind: unit, event_date: {gte: "=coalesce(${q.req.start_date}, '0000')", lte: "=coalesce(${q.req.end_date}, '9999')"}}
+            as: entry
+          - {spread: {seeds: "${entry}", types: {temporal: 1.0, caused_by: 2.0}, decay: 0.7, depth: 5, min_score: 0.2, k: "${q.budget}", include_seeds: true, where: {kind: unit}}, as: hits}
+        output: {items: ${hits}}
+        else: {items: []}
+
+      # ---------------------------------------------------------------- reflect search
+      - name: reflect_search
+        needs: [{from: embedder.embed_reflect, as: s}]
+        do:
+          - {vector_search: {vector: "${s.vector}", k: 8, where: {kind: observation}}, as: obs}
+          - {vector_search: {vector: "${s.vector}", k: 8, where: {kind: unit}}, as: facts}
+        output: "=merge(omit(${s}, 'vector'), evidence=unique(concat(${s.evidence}, pick(concat(${obs}, ${facts}), 'node_id', 'kind', 'text', 'mentioned_at')), 'node_id'))"
+
+      # ---------------------------------------------------------------- consolidation
+      - name: unconsolidated
+        needs: [{from: [gate_in.consolidate, memory.retain, memory.apply_consolidation], as: t}]
+        when: "coalesce(${t.remaining}, 1) > 0"
+        do:
+          - {filter: {where: {kind: unit, consolidated: false}, order_by: created_seq, limit: "=coalesce(${t.input.batch_size}, 8)", with_vectors: true}, as: facts}
+          - foreach: ${facts}
+            item: f
+            collect: closest
+            as: closest
+            do:
+              - {vector_search: {vector: "=get(${f}, 'embedding')", k: 5, where: {kind: observation}}, as: closest}
+          - {count: {where: {kind: observation}}, as: n_obs}
+          - {filter: {where: {kind: observation}, order_by: created_seq, desc: true, limit: 50}, as: observations}
+        output:
+          facts: "=pick(${facts}, 'node_id', 'text', 'mentioned_at', 'event_date')"
+          observations: "=pick(unique(concat(${closest}, ${observations}), 'node_id'), 'node_id', 'text', 'mentioned_at')"
+
+      - name: apply_consolidation
+        needs: [{from: embedder.embed_observations, as: c}]
+        do:
+          # create (semantic dedup ≥ 0.97 merges into the existing observation: proof_count += 1)
+          - insert_new: "=zip(kind='observation', fact_type='observation', text=${c.new_obs[*].obs_text}, embedding=${c.new_vectors}, source_memory_ids=wrap(${c.new_obs[*].fact_id}), proof_count=1, consolidated=true, mentioned_at=${$now})"
+            similar: {field: embedding, min_score: 0.97, same: [kind]}
+            on_existing: {inc: {proof_count: 1}}
+            existing_as: merged
+            as: created
+          - foreach: ${created}
+            item: o
+            do:
+              - {link: {from: "${o.node_id}", to: "${o.source_memory_ids}", type: derived_from}}
+          # changes / ends: rewrite text, keep the old state in history
+          - foreach: "=zip(id=${c.changed[*].observation_id}, text=${c.changed[*].text}, old=${c.changed[*].observation_text}, fact=${c.changed[*].fact_id}, vec=${c.changed_vectors})"
+            item: ch
+            do:
+              - update: {id: "${ch.id}", set: {text: "${ch.text}", embedding: "${ch.vec}"}, inc: {proof_count: 1}, append: {history: "${ch.old}", source_memory_ids: "${ch.fact}"}, only_if: {kind: observation}}
+                as: upd
+              - {link: {from: "${ch.id}", to: "${ch.fact}", type: derived_from}}
+          - {delete: {where: {kind: observation, node_id: {in: "${c.deletes}"}}}, as: deleted}
+          - {update: {ids: "${c.fact_ids}", set: {consolidated: true}}}
+          - {count: {where: {kind: unit, consolidated: false}}, as: remaining}
+        output:
+          created: "=len(${created})"
+          merged: "=len(${merged})"
+          updated: "=len(${c.changed})"
+          deleted: "=len(${deleted})"
+          remaining: ${remaining}
+
+  # =====================================================================  exec
+  - name: extractor
+    kind: exec
+    engine: llm
+    config: {model: gpt-4o-mini, temperature: 0.1}
+    rules:
+      - name: extract                 # one call per chunk (fact_extraction.py)
+        needs: [{from: bank.for_retain, as: b}]
+        when: ${b.doc.changed}
+        retry: 2
+        do:
+          map: ${b.doc.chunks}
+          item: chunk
+          vars:
+            mission_section: "=if(${b.mission}, 'MISSION: ' + ${b.mission}, '')"
+            event_date: ${b.doc.event_date}
+            chunk_context: "=coalesce(${b.doc.req.context}, 'N/A')"
+            neighbours: "=if(len(${b.doc.chunks}) > 1, '(chunk ' + str(${chunk.chunk_index}) + ' of ' + str(len(${b.doc.chunks})) + ')', '')"
+          prompt: prompts/extract.md
+          output_schema:
+            facts:
+              - what: str
+                "when?": str
+                "where?": str
+                "who?": str
+                "why?": str
+                fact_kind: "enum(conversation,event)"
+                "occurred_start?": str
+                "occurred_end?": str
+                fact_type: "enum(world,assistant)"
+                entities: [str]
+                "causal_relations?": [{target_index: int, relation_type: str}]
+        output:
+          facts: "=explode(set(${b.doc.chunks}, facts=${result[*].facts}), 'facts', as='fact')"
+          doc: ${b.doc}
+        else: {facts: [], doc: "${b.doc}"}
+
+  - name: consolidator
+    kind: exec
+    engine: llm
+    config: {model: gpt-4o-mini, temperature: 0}
+    rules:
+      - name: consolidate
+        needs: [{from: memory.unconsolidated, as: u}]
+        when: len(${u.facts}) > 0
+        retry: 2
+        do:
+          vars:
+            mission_section: ""
+            facts_block: "=lines(${u.facts}, '[{node_id}] {text} (mentioned_at={mentioned_at})')"
+            observations_block: "=lines(${u.observations}, '{\"id\": \"{node_id}\", \"text\": \"{text}\", \"mentioned_at\": \"{mentioned_at}\"}')"
+          prompt: prompts/consolidate.md
+          output_schema:
+            facts:
+              - fact_id: str
+                "about?": str
+                kind: "enum(lasting,momentary)"
+                existing: [{observation_id: str, "observation_about?": str, effect: "enum(unrelated,repeats,changes,ends)", "observation_text?": str, "text?": str}]
+                adds: "enum(yes,no)"
+                new: [str]
+                "same_as_fact?": str
+            "deletes?": [{observation_id: str, "merged_into?": str}]
+        output:
+          # facts → actions (consolidator._FactBatchResponse.to_actions); every input fact is marked consolidated
+          new_obs: "=explode(filter(filter(set(${result.facts}, fact_id=${u.facts[*].node_id}), kind='lasting'), adds='yes'), 'new', as='obs_text')"
+          changed: "=exclude(exclude(filter(lift(explode(set(${result.facts}, fact_id=${u.facts[*].node_id}), 'existing', as='e'), 'e'), effect=['changes', 'ends']), text=''), text=null)"
+          deletes: "=coalesce(pluck(${result.deletes}, 'observation_id'), [])"
+          fact_ids: ${u.facts[*].node_id}
+        else: {new_obs: [], changed: [], deletes: [], fact_ids: []}
+
+  - name: reflector
+    kind: exec
+    engine: llm
+    config: {model: gpt-4o-mini, temperature: 0.2}
+    rules:
+      - name: step                    # one iteration of the reflect tool loop
+        needs: [{from: memory.reflect_search, as: s}]
+        retry: 1
+        do:
+          vars:
+            role_line: "=if(${s.mission}, 'Your mission: ' + ${s.mission}, 'You are a helpful assistant with a long-term memory.')"
+            disposition_lines: "=join([if(${s.disposition.skepticism} >= 4, 'Be skeptical: demand corroboration before trusting a memory.', if(${s.disposition.skepticism} <= 2, 'Be trusting: take memories at face value.', 'Weigh memories with moderate skepticism.')), if(${s.disposition.literalism} >= 4, 'Interpret the question literally.', if(${s.disposition.literalism} <= 2, 'Read between the lines of the question.', 'Balance literal and inferred meaning.')), if(${s.disposition.empathy} >= 4, 'Answer with warmth and attention to feelings.', if(${s.disposition.empathy} <= 2, 'Answer matter-of-factly.', 'Be considerate but direct.'))])"
+            force_line: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: you MUST answer now with done=true.', '')"
+            context_line: "=if(${s.context}, 'Context: ' + ${s.context}, '')"
+            models_block: "=lines(${s.models}, '- {name}: {content}')"
+            evidence_block: "=lines(${s.evidence}, '[{node_id}] ({kind}, mentioned {mentioned_at}) {text}')"
+          prompt: prompts/reflect.md
+          output_schema: {done: bool, answer: str, "next_query?": str, "memory_ids?": [str]}
+        output: "=merge(${s}, iteration=${s.iteration} + 1, done=${result.done} or ${s.iteration} + 1 >= ${s.max_iterations}, answer=${result.answer}, search_query=coalesce(${result.next_query}, ${s.search_query}), based_on=coalesce(${result.memory_ids}, pluck(${s.evidence}, 'node_id')))"
+
+  - name: embedder
+    kind: exec
+    engine: embedding
+    config: {model: BAAI/bge-small-en-v1.5}
+    rules:
+      - name: embed_units             # embedding_processing.py: text + date + entities augmentation
+        needs: [{from: extractor.extract, as: x}]
+        when: len(${x.facts}) > 0
+        do:
+          texts: "=fmt(set(${x.facts}, text=re_replace(fmt(${x.facts}, '{fact.what} | When: {fact.when} | Where: {fact.where} | Involving: {fact.who} | {fact.why}'), '\\s*\\|\\s*(?:(?:When|Where|Involving):\\s*)?(?:N/A)?\\s*(?=\\||$)', '')), '{text} (happened in {fact.occurred_start}) [{fact.entities}]')"
+        output:
+          vectors: ${result}
+          units: "=zip(kind='unit', text=re_replace(fmt(${x.facts}, '{fact.what} | When: {fact.when} | Where: {fact.where} | Involving: {fact.who} | {fact.why}'), '\\s*\\|\\s*(?:(?:When|Where|Involving):\\s*)?(?:N/A)?\\s*(?=\\||$)', ''), embedding=${result}, what=${x.facts[*].fact.what}, fact_type=replace(${x.facts[*].fact.fact_type}, 'assistant', 'experience'), fact_kind=${x.facts[*].fact.fact_kind}, occurred_start=${x.facts[*].fact.occurred_start}, occurred_end=${x.facts[*].fact.occurred_end}, event_date=${x.doc.event_date}, mentioned_at=${x.doc.event_date}, entities=${x.facts[*].fact.entities}, causal_relations=${x.facts[*].fact.causal_relations}, chunk_index=${x.facts[*].chunk_index}, pos=${x.facts[*].pos}, context=${x.doc.req.context}, document_id=${x.doc.document_id}, tags=${x.doc.req.tags}, consolidated=false)"
+        else: {vectors: [], units: []}
+
+      - name: embed_recall
+        needs: [{from: gate_in.recall, as: req}]
+        do: {texts: ${req.input.query}}
+        output:
+          vector: ${result}
+          req: ${req.input}
+          budget: "=if(${req.input.budget} == 'low', 100, if(${req.input.budget} == 'high', 1000, 300))"
+
+      - name: embed_reflect           # loop entry: first query, then each follow-up query
+        needs: [{from: [mental_models.attach, reflector.step], as: s}]
+        when: not ${s.done}
+        do: {texts: ${s.search_query}}
+        output: "=merge(${s}, vector=${result})"
+
+      - name: embed_observations
+        needs: [{from: consolidator.consolidate, as: c}]
+        when: len(${c.new_obs}) + len(${c.changed}) > 0
+        do: {texts: "=concat(pluck(${c.new_obs}, 'obs_text'), pluck(${c.changed}, 'text'))"}
+        output: "=merge(${c}, new_vectors=take(${result}, len(${c.new_obs})), changed_vectors=skip(${result}, len(${c.new_obs})))"
+        else: "=merge(${c}, new_vectors=[], changed_vectors=[])"
+
+  - name: fuser
+    kind: exec
+    engine: rrf
+    rules:
+      - name: fuse                    # search/fusion.py: RRF k=60 over the arms
+        needs:
+          - {from: memory.semantic, as: sem}
+          - {from: memory.bm25,     as: kw}
+          - {from: memory.graph,    as: gr}
+          - {from: memory.temporal, as: tm}
+          - {from: embedder.embed_recall, as: q}
+        do: {lists: ["${sem.items}", "${kw.items}", "${gr.items}", "${tm.items}"], k: 60, limit: 300}
+        output: {items: ${result}, req: ${q.req}}
+
+  - name: reranker
+    kind: exec
+    engine: rerank
+    rules:
+      - name: rerank                  # cross-encoder stand-in on up to 300 candidates
+        needs: [{from: fuser.fuse, as: f}]
+        when: ${f.req.rerank}
+        do: {query: "${f.req.query}", candidates: "${f.items}", field: text}
+        output: {items: ${result}, req: ${f.req}}
+        else: {items: "=set(${f.items}, rerank_score=${f.items[*].score})", req: "${f.req}"}
+
+  - name: booster
+    kind: exec
+    engine: rrf
+    rules:
+      - name: boost                   # reranking.py:181 – CE × recency boost, then token budget
+        needs: [{from: reranker.rerank, as: r}]
+        do:
+          mode: formula
+          lists: {ce: "=set(${r.items}, score=${r.items[*].rerank_score})"}
+          formula: "${score.ce} * (1 + 0.2 * (max(0.1, 1 - coalesce(hours_between(${item.event_date}, ${$now}), 0) / 24 / 365) - 0.5))"
+        output: {items: "=take_tokens(${result}, ${r.req.max_tokens}, 'text')"}
+
+  # =====================================================================  gate out
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - name: retain
+        needs: [{from: memory.retain, as: m}]
+        output: {success: true, items_count: 1, units: "${m.count}", unit_ids: "${m.unit_ids}"}
+      - name: retain_unchanged        # delta retain: same document content → nothing to extract
+        returns_for: retain
+        needs: [{from: extractor.extract, as: x}]
+        when: not ${x.doc.changed}
+        output: {success: true, items_count: 1, units: 0, unchanged: true}
+      - name: recall
+        needs: [{from: booster.boost, as: b}]
+        output:
+          results: "=zip(id=${b.items[*].node_id}, text=${b.items[*].text}, type=${b.items[*].fact_type}, entities=${b.items[*].entities}, context=${b.items[*].context}, occurred_start=${b.items[*].occurred_start}, occurred_end=${b.items[*].occurred_end}, mentioned_at=${b.items[*].mentioned_at}, document_id=${b.items[*].document_id}, score=${b.items[*].score})"
+      - name: reflect
+        needs: [{from: reflector.step, as: s}]
+        when: ${s.done}
+        output: {text: "${s.answer}", based_on: "${s.based_on}", iterations: "${s.iteration}"}
+      - name: consolidate
+        needs: [{from: memory.apply_consolidation, as: a}]
+        when: ${a.remaining} == 0
+        output: ${a}
+      - name: set_bank
+        needs: [{from: bank.set, as: b}]
+        output: {mission: "${b.mission}", disposition: "${b.disposition}"}
+      - name: create_mental_model
+        needs: [{from: mental_models.save, as: m}]
+        output: ${m}
+      - name: refresh_mental_model
+        needs: [{from: mental_models.save, as: m}]
+        output: ${m}
+      - name: list_mental_models
+        needs: [{from: mental_models.list, as: m}]
+        output: ${m.models}
