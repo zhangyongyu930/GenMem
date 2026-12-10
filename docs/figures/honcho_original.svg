@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1668" height="1547" viewBox="0 0 1668 1547" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<defs><marker id="ah555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="ah7c3aed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker></defs>
+<rect width="1668" height="1547" fill="#ffffff"/>
+<g transform="translate(20,20)">
+<text x="0.0" y="0.0" font-size="22" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">Honcho 3.8.0 — 原系统流程</text>
+<text x="0.0" y="26.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">来源：3rdMem/honcho-3.8.0/src/：routers/*、deriver/{enqueue,deriver,prompts}.py、crud/{document,representation}.py、utils/{summarizer,search}.py、dreamer/*、dialectic/*。</text>
+<text x="0.0" y="45.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">deriver 只抽取 explicit 观察；deductive / inductive / contradiction 与 peer card 都由 dreamer 产生。</text>
+<rect x="0.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+<text x="32.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">上层接口</text>
+<rect x="102.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.2"/>
+<text x="134.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">代码步骤</text>
+<rect x="204.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.2"/>
+<text x="236.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">LLM 调用</text>
+<rect x="311.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="343.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">嵌入 / 检索 / 打分</text>
+<path d="M465.0,72 A13.0,4 0 0 1 491.0,72 L491.0,84 A13.0,4 0 0 1 465.0,84 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M465.0,72 A13.0,4 0 0 0 491.0,72" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="497.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">存储</text>
+<rect x="543.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="575.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">返回</text>
+<path d="M621.0,78.0 C638.0,78.0 638.0,78.0 655.0,78.0" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<text x="663.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">循环 / 后台</text>
+<rect x="0.0" y="99.0" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="112.0" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">POST /sessions/{id}/messages</text>
+<text x="256.0" y="113.0" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">routers/messages.py:199</text>
+<path d="M185.0,276.0 C215.0,276.0 215.0,276.0 245.0,276.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M449.0,276.0 C506.0,281.3 563.0,305.8 620.0,307.4 C677.0,309.0 734.0,289.4 791.0,285.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M449.0,276.0 C488.5,276.0 488.5,254.9 528.0,254.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M712.0,254.9 C751.5,254.9 751.5,285.8 791.0,285.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M449.0,276.0 C479.0,276.0 479.0,177.7 509.0,177.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M731.0,177.7 C801.5,177.7 801.5,182.3 872.0,182.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M449.0,276.0 C507.8,276.0 507.8,351.9 566.5,351.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="250.5" width="185.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="92.5" y="267.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">add messages</text>
+<text x="92.5" y="285.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">1-100 条 {peer_id, content}</text>
+<rect x="245.0" y="250.5" width="204.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="347.0" y="267.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">写入 messages</text>
+<text x="347.0" y="285.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">seq_in_session · token_count</text>
+<path d="M791.0,268.31691281012877 A121.5,7 0 0 1 1034.0,268.31691281012877 L1034.0,303.21691281012875 A121.5,7 0 0 1 791.0,303.21691281012875 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M791.0,268.31691281012877 A121.5,7 0 0 0 1034.0,268.31691281012877" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="912.5" y="292.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">messages / message_embeddings</text>
+<rect x="528.0" y="229.3" width="184.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="620.0" y="246.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">后台嵌入</text>
+<text x="620.0" y="264.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">按块写 MessageEmbedding</text>
+<rect x="509.0" y="144.0" width="222.0" height="67.3" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="620.0" y="161.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">generate_queue_records</text>
+<text x="620.0" y="179.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">summary（每 20/60 条）+</text>
+<text x="620.0" y="195.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">representation（observers 列表）</text>
+<path d="M872.0,164.84191281012875 A40.5,7 0 0 1 953.0,164.84191281012875 L953.0,199.74191281012875 A40.5,7 0 0 1 872.0,199.74191281012875 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M872.0,164.84191281012875 A40.5,7 0 0 0 953.0,164.84191281012875" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="912.5" y="189.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">queue 表</text>
+<rect x="566.5" y="334.4" width="107.0" height="34.9" rx="17.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="620.0" y="351.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">list[Message]</text>
+<rect x="611.5" y="300.6" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="620.0" y="307.4" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="743.0" y="263.5" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="751.5" y="270.3" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="793.0" y="173.2" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="801.5" y="180.0" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="0.0" y="406.3" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="419.3" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">deriver（后台工作单元）</text>
+<text x="205.0" y="420.3" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">deriver/deriver.py:196</text>
+<path d="M216.0,522.4 C246.0,522.4 246.0,522.4 276.0,522.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M443.0,522.4 C473.0,522.4 473.0,522.7 503.0,522.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M736.0,522.7 C766.0,522.7 766.0,523.0 796.0,523.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M938.0,523.0 C968.0,523.0 968.0,523.4 998.0,523.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1100.0,523.4 C1130.0,523.4 1130.0,523.8 1160.0,523.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1351.0,523.8 C1390.2,523.8 1390.2,485.2 1429.5,485.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1351.0,523.8 C1381.0,523.8 1381.0,562.7 1411.0,562.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="496.9" width="216.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="108.0" y="514.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">领取工作单元</text>
+<text x="108.0" y="531.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">≥ 512 待处理 token 或 ≥ 1800s</text>
+<rect x="276.0" y="496.9" width="167.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="359.5" y="514.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">批窗口 ≤ 1024 token</text>
+<text x="359.5" y="531.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">含其他 peer 的上下文消息</text>
+<rect x="503.0" y="497.1" width="233.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="619.5" y="514.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">minimal_deriver_prompt</text>
+<text x="619.5" y="532.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">{explicit:[{source_indices, content}]}</text>
+<rect x="796.0" y="497.5" width="142.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="867.0" y="514.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">idx → message ids</text>
+<text x="867.0" y="532.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">对每个 observer</text>
+<rect x="998.0" y="506.0" width="102.0" height="34.9" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1049.0" y="523.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">批量嵌入观察</text>
+<rect x="1160.0" y="490.1" width="191.0" height="67.3" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1255.5" y="507.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">create_documents 去重</text>
+<text x="1255.5" y="525.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">完全相同 → times_derived+1</text>
+<text x="1255.5" y="541.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">距离 ≤ 0.05 → 保留更丰富者</text>
+<path d="M1429.5,458.3 A90.0,7 0 0 1 1609.5,458.3 L1609.5,512.1 A90.0,7 0 0 1 1429.5,512.1 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M1429.5,458.3 A90.0,7 0 0 0 1609.5,458.3" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="1519.5" y="482.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">documents（collection =</text>
+<text x="1519.5" y="501.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">observer×observed）</text>
+<rect x="1411.0" y="537.1" width="217.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1519.5" y="554.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">check_and_schedule_dream</text>
+<text x="1519.5" y="572.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">新增 explicit ≥ 50 且距上次 ≥ 8h</text>
+<rect x="1381.8" y="497.7" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="1390.2" y="504.5" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="0.0" y="625.2" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="638.2" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">summary（后台）</text>
+<text x="159.0" y="639.2" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">utils/summarizer.py</text>
+<path d="M182.0,702.7 C212.0,702.7 212.0,702.7 242.0,702.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M373.0,702.7 C403.0,702.7 403.0,702.7 433.0,702.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M646.0,702.7 C676.0,702.7 676.0,702.7 706.0,702.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M898.0,702.7 C928.0,702.7 928.0,702.8 958.0,702.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="677.2" width="182.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="91.0" y="694.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">summary 任务</text>
+<text x="91.0" y="712.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">seq % 20 / seq % 60 == 0</text>
+<rect x="242.0" y="677.2" width="131.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="307.5" y="694.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">消息 (seq-N, seq]</text>
+<text x="307.5" y="712.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">+ 同级上一份摘要</text>
+<rect x="433.0" y="677.2" width="213.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="539.5" y="694.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">short / long summary prompt</text>
+<text x="539.5" y="712.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">纯文本</text>
+<rect x="706.0" y="677.2" width="192.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="802.0" y="694.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">退化输出检查</text>
+<text x="802.0" y="712.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">4-gram 去重率 &lt; 0.35 → 兜底</text>
+<path d="M958.0,677.2 A94.0,7 0 0 1 1146.0,677.2 L1146.0,728.3000000000001 A94.0,7 0 0 1 958.0,728.3000000000001 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M958.0,677.2 A94.0,7 0 0 0 1146.0,677.2" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="1052.0" y="701.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">session.internal_metadata</text>
+<text x="1052.0" y="719.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">summaries</text>
+<rect x="919.5" y="695.9" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="928.0" y="702.7" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="0.0" y="772.3" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="785.3" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">dreamer（后台）</text>
+<text x="152.0" y="786.3" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">dreamer/orchestrator.py:127</text>
+<path d="M136.0,901.3 C166.0,901.3 166.0,901.3 196.0,901.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M340.0,901.3 C370.0,901.3 370.0,899.3 400.0,899.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M638.0,899.3 C668.0,899.3 668.0,867.2 698.0,867.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M939.0,917.0 C945.7,932.2 1050.2,992.9 959.0,1008.1 C867.8,1023.3 483.2,1022.0 392.0,1008.1 C300.8,994.2 405.3,938.7 412.0,924.8" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<path d="M951.0,867.2 C981.0,867.2 981.0,904.2 1011.0,904.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M638.0,899.3 C676.2,899.3 676.2,960.6 714.5,960.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M934.5,960.6 C972.8,960.6 972.8,904.2 1011.0,904.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M934.5,960.6 C996.8,960.6 996.8,972.2 1059.0,972.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="875.8" width="136.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="68.0" y="893.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">dream 任务</text>
+<text x="68.0" y="910.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">阈值 + 空闲 60 分钟</text>
+<rect x="196.0" y="875.8" width="144.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="268.0" y="893.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">surprisal 采样</text>
+<text x="268.0" y="910.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">高意外度观察 → hints</text>
+<rect x="400.0" y="873.7" width="238.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="519.0" y="891.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">DeductionSpecialist（≤ 12 轮）</text>
+<text x="519.0" y="908.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">知识更新 · 推论 · 矛盾 · peer card</text>
+<rect x="698.0" y="817.3" width="253.0" height="99.7" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="824.5" y="834.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">工具</text>
+<text x="824.5" y="852.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">get_recent_observations ·</text>
+<text x="824.5" y="868.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">search_memory</text>
+<text x="824.5" y="884.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">create_observations_deductive</text>
+<text x="824.5" y="900.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">delete_observations · edit_peer_card</text>
+<rect x="714.5" y="935.0" width="220.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="824.5" y="952.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">InductionSpecialist（≤ 10 轮）</text>
+<text x="824.5" y="970.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">模式 · 偏好 · 倾向</text>
+<path d="M1011.0,878.6660804955096 A118.5,7 0 0 1 1248.0,878.6660804955096 L1248.0,929.7660804955096 A118.5,7 0 0 1 1011.0,929.7660804955096 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M1011.0,878.6660804955096 A118.5,7 0 0 0 1248.0,878.6660804955096" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="1129.5" y="903.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">documents · document_sources</text>
+<text x="1129.5" y="920.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">peer card</text>
+<rect x="1059.0" y="954.8" width="141.0" height="34.9" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1129.5" y="972.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">更新 last_dream_at</text>
+<rect x="661.5" y="1012.2" width="28.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="675.5" y="1019.0" font-size="11" fill="#7c3aed" text-anchor="middle" dominant-baseline="central">结果</text>
+<rect x="972.5" y="878.9" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="981.0" y="885.7" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="964.2" y="925.6" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="972.8" y="932.4" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="0.0" y="1045.1" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="1058.1" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">POST /peers/{id}/chat（dialectic）</text>
+<text x="288.0" y="1059.1" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">dialectic/core.py</text>
+<path d="M186.0,1184.1 C216.0,1184.1 216.0,1184.1 246.0,1184.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M356.0,1184.1 C386.0,1184.1 386.0,1177.2 416.0,1177.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M552.0,1177.2 C582.0,1177.2 582.0,1166.7 612.0,1166.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M829.0,1166.7 C859.0,1166.7 859.0,1152.7 889.0,1152.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1140.0,1152.7 C1170.0,1152.7 1170.0,1123.8 1200.0,1123.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1461.0,1157.4 C1467.7,1169.9 1577.7,1219.8 1481.0,1232.3 C1384.3,1244.8 977.7,1241.3 881.0,1232.3 C784.3,1223.3 894.3,1187.3 901.0,1178.2" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<path d="M1140.0,1152.7 C1200.2,1152.7 1200.2,1192.9 1260.5,1192.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="1158.5" width="186.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="93.0" y="1176.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">chat(query, target,</text>
+<text x="93.0" y="1193.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">session_id, reasoning_level)</text>
+<rect x="246.0" y="1158.5" width="110.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="301.0" y="1176.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">preflight</text>
+<text x="301.0" y="1193.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">读取 peer card</text>
+<rect x="416.0" y="1151.6" width="136.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="484.0" y="1169.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">&lt;session_history&gt;</text>
+<text x="484.0" y="1186.6" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">最近消息</text>
+<rect x="612.0" y="1141.2" width="217.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="720.5" y="1158.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">预取</text>
+<text x="720.5" y="1176.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">explicit top 25 + derived top 25</text>
+<rect x="889.0" y="1127.1" width="251.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="1014.5" y="1144.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">agent_system_prompt</text>
+<text x="1014.5" y="1162.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">工具循环（按 reasoning_level 1-10 轮）</text>
+<rect x="1200.0" y="1090.1" width="273.0" height="67.3" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1336.5" y="1107.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">工具</text>
+<text x="1336.5" y="1125.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">search_memory · search_messages</text>
+<text x="1336.5" y="1141.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">grep_messages · get_reasoning_chain …</text>
+<rect x="1260.5" y="1175.4" width="152.0" height="34.9" rx="17.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1336.5" y="1192.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">{content, evidence?}</text>
+<rect x="1167.0" y="1233.5" width="28.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="1181.0" y="1240.4" font-size="11" fill="#7c3aed" text-anchor="middle" dominant-baseline="central">结果</text>
+<rect x="0.0" y="1269.3" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="1282.3" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">get_context / search</text>
+<text x="182.0" y="1283.3" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">routers/sessions.py:754 · utils/search.py:515</text>
+<path d="M150.0,1339.9 C180.0,1339.9 180.0,1339.9 210.0,1339.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M336.0,1339.9 C366.0,1339.9 366.0,1339.9 396.0,1339.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M511.0,1339.9 C541.0,1339.9 541.0,1339.9 571.0,1339.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M723.0,1339.9 C753.0,1339.9 753.0,1340.0 783.0,1340.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M869.0,1340.0 C899.0,1340.0 899.0,1340.0 929.0,1340.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M148.5,1431.4 C185.2,1431.4 185.2,1400.9 222.0,1400.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M148.5,1431.4 C181.5,1431.4 181.5,1461.9 214.5,1461.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M324.0,1400.9 C365.0,1400.9 365.0,1431.3 406.0,1431.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M331.5,1461.9 C368.8,1461.9 368.8,1431.3 406.0,1431.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M501.0,1431.3 C547.2,1431.3 547.2,1431.3 593.5,1431.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="1314.3" width="150.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="75.0" y="1331.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">get_context(tokens,</text>
+<text x="75.0" y="1349.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">peer_target)</text>
+<rect x="210.0" y="1314.3" width="126.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="273.0" y="1331.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">摘要占 40% 预算</text>
+<text x="273.0" y="1349.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">long 能放下则优先</text>
+<rect x="396.0" y="1314.3" width="115.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="453.5" y="1331.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">摘要之后的消息</text>
+<text x="453.5" y="1349.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">填满剩余预算</text>
+<rect x="571.0" y="1314.4" width="152.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="647.0" y="1331.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">representation</text>
+<text x="647.0" y="1349.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">语义 + 最常推导 + 最近</text>
+<rect x="783.0" y="1322.5" width="86.0" height="34.9" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="826.0" y="1340.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">peer card</text>
+<rect x="929.0" y="1314.5" width="215.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1036.5" y="1331.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">{messages, summary,</text>
+<text x="1036.5" y="1349.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">peer_representation, peer_card}</text>
+<rect x="1.5" y="1413.9" width="147.0" height="34.9" rx="17.5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="75.0" y="1431.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">search(query, limit)</text>
+<rect x="222.0" y="1383.4" width="102.0" height="34.9" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="273.0" y="1400.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">语义 2×limit</text>
+<rect x="214.5" y="1436.3" width="117.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="273.0" y="1453.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">全文 2×limit</text>
+<text x="273.0" y="1471.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">tsvector / ILIKE</text>
+<rect x="406.0" y="1413.9" width="95.0" height="34.9" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="453.5" y="1431.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">RRF k = 60</text>
+<rect x="593.5" y="1413.9" width="107.0" height="34.9" rx="17.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="647.0" y="1431.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">list[Message]</text>
+</g></svg>

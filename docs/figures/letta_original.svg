@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1524" height="1205" viewBox="0 0 1524 1205" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<defs><marker id="ah555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="ah7c3aed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker></defs>
+<rect width="1524" height="1205" fill="#ffffff"/>
+<g transform="translate(20,20)">
+<text x="0.0" y="0.0" font-size="22" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">Letta 0.16.8 — 原系统流程</text>
+<text x="0.0" y="26.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">来源：3rdMem/letta-0.16.8/letta/：agents/letta_agent_v3.py、services/tool_executor/core_tool_executor.py、schemas/memory.py、services/summarizer/*、groups/sleeptime_multi_agent_v4.py。</text>
+<text x="0.0" y="45.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">记忆分三层：core memory blocks（总在上下文）、recall（全部消息）、archival（向量化段落）；由 agent 通过工具自主编辑。</text>
+<rect x="0.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+<text x="32.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">上层接口</text>
+<rect x="102.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.2"/>
+<text x="134.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">代码步骤</text>
+<rect x="204.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.2"/>
+<text x="236.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">LLM 调用</text>
+<rect x="311.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="343.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">嵌入 / 检索 / 打分</text>
+<path d="M465.0,72 A13.0,4 0 0 1 491.0,72 L491.0,84 A13.0,4 0 0 1 465.0,84 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M465.0,72 A13.0,4 0 0 0 491.0,72" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="497.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">存储</text>
+<rect x="543.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="575.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">返回</text>
+<path d="M621.0,78.0 C638.0,78.0 638.0,78.0 655.0,78.0" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<text x="663.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">循环 / 后台</text>
+<rect x="0.0" y="99.0" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="112.0" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">send_message：agent step 循环</text>
+<text x="270.0" y="113.0" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">LettaAgentV3</text>
+<path d="M76.0,306.1 C106.0,306.1 106.0,306.1 136.0,306.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M264.0,306.1 C294.0,306.1 294.0,260.7 324.0,260.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M584.0,260.7 C614.0,260.7 614.0,279.1 644.0,279.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M728.0,279.1 C758.0,279.1 758.0,294.4 788.0,294.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1011.0,294.4 C1045.2,294.4 1045.2,245.7 1079.5,245.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1011.0,294.4 C1067.5,294.4 1067.5,328.8 1124.0,328.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M528.0,336.8 C580.7,336.0 642.7,338.7 686.0,331.6 C729.3,324.5 754.0,300.6 788.0,294.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1011.0,294.4 C1043.0,294.4 1043.0,396.8 1075.0,396.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1011.0,294.4 C1011.0,232.0 1071.0,232.0 1071.0,169.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1302.0,195.1 C1308.7,235.3 1486.3,396.0 1322.0,436.2 C1157.7,476.4 480.3,459.8 316.0,436.2 C151.7,412.6 329.3,318.0 336.0,294.4" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<path d="M1314.0,169.6 C1344.0,169.6 1344.0,170.8 1374.0,170.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M264.0,306.1 C322.0,306.1 322.0,336.8 380.0,336.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="288.6" width="76.0" height="34.9" rx="17.5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="38.0" y="306.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">用户消息</text>
+<rect x="136.0" y="280.5" width="128.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="200.0" y="298.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">追加到上下文消息</text>
+<text x="200.0" y="315.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">message_ids</text>
+<rect x="324.0" y="227.1" width="260.0" height="67.3" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="454.0" y="244.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">构建上下文</text>
+<text x="454.0" y="262.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">[system(Memory.compile blocks</text>
+<text x="454.0" y="278.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">+ memory_metadata)] + 摘要 + 最近消息</text>
+<rect x="644.0" y="253.5" width="84.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="686.0" y="271.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">LLM step</text>
+<text x="686.0" y="288.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">带工具调用</text>
+<rect x="788.0" y="244.5" width="223.0" height="99.7" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="899.5" y="262.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">CoreToolExecutor</text>
+<text x="899.5" y="279.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">core_memory_append/replace ·</text>
+<text x="899.5" y="295.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory_insert/</text>
+<text x="899.5" y="311.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">replace/rethink · archival_* ·</text>
+<text x="899.5" y="328.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">conversation_search</text>
+<path d="M1079.5,220.1 A113.0,7 0 0 1 1305.5,220.1 L1305.5,271.2 A113.0,7 0 0 1 1079.5,271.2 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M1079.5,220.1 A113.0,7 0 0 0 1305.5,220.1" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="1192.5" y="244.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">blocks</text>
+<text x="1192.5" y="262.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">label · value · limit · read_only</text>
+<path d="M1124.0,303.2 A68.5,7 0 0 1 1261.0,303.2 L1261.0,354.3 A68.5,7 0 0 1 1124.0,354.3 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M1124.0,303.2 A68.5,7 0 0 0 1261.0,303.2" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="1192.5" y="327.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">archival passages</text>
+<text x="1192.5" y="345.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">embedding · tags</text>
+<path d="M380.0,319.36768946369074 A74.0,7 0 0 1 528.0,319.36768946369074 L528.0,354.2676894636908 A74.0,7 0 0 1 380.0,354.2676894636908 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M380.0,319.36768946369074 A74.0,7 0 0 0 528.0,319.36768946369074" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="454.0" y="343.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">messages（recall）</text>
+<rect x="1071.0" y="144.0" width="243.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1192.5" y="161.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">工具规则</text>
+<text x="1192.5" y="179.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">send_message / finish 终止，其余继续</text>
+<rect x="1075.0" y="379.3" width="235.0" height="34.9" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1192.5" y="396.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">block 变化 → 重建 system prompt</text>
+<rect x="1374.0" y="153.3" width="110.0" height="34.9" rx="17.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1429.0" y="170.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">assistant 回复</text>
+<rect x="1036.8" y="263.2" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="1045.2" y="270.0" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">改</text>
+<rect x="1036.0" y="304.7" width="63.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="1067.5" y="311.6" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">插入 / 检索</text>
+<rect x="672.0" y="324.8" width="28.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="686.0" y="331.6" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">检索</text>
+<rect x="805.0" y="453.3" width="28.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="819.0" y="460.1" font-size="11" fill="#7c3aed" text-anchor="middle" dominant-baseline="central">继续</text>
+<rect x="313.5" y="314.6" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="322.0" y="321.4" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="0.0" y="473.2" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="486.2" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">上下文压缩（summarizer）</text>
+<text x="226.0" y="487.2" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">services/summarizer/compact.py:135</text>
+<path d="M211.0,551.9 C241.0,551.9 241.0,551.9 271.0,551.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M461.0,551.9 C491.0,551.9 491.0,551.8 521.0,551.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M745.0,551.8 C775.0,551.8 775.0,551.8 805.0,551.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M984.0,551.8 C1014.0,551.8 1014.0,551.8 1044.0,551.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1260.0,551.8 C1290.0,551.8 1290.0,551.8 1320.0,551.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="518.2" width="211.0" height="67.3" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="105.5" y="535.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">触发</text>
+<text x="105.5" y="553.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">total_tokens &gt; 0.9 × 上下文窗口</text>
+<text x="105.5" y="569.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">或 ContextWindowExceeded</text>
+<rect x="271.0" y="518.2" width="190.0" height="67.3" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="366.0" y="535.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">sliding_window</text>
+<text x="366.0" y="553.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">驱逐最早 30%（逐次 +10%）</text>
+<text x="366.0" y="569.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">截到最后一条 assistant 消息</text>
+<rect x="521.0" y="526.3" width="224.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="633.0" y="543.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">SLIDING_PROMPT</text>
+<text x="633.0" y="561.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">滚动摘要（含上一份摘要）≤ 300 词</text>
+<rect x="805.0" y="526.3" width="179.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="894.5" y="543.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">打包 system_alert</text>
+<text x="894.5" y="561.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">“N messages hidden …”</text>
+<rect x="1044.0" y="526.3" width="216.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1152.0" y="543.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">插入 summary 消息（index 1）</text>
+<text x="1152.0" y="561.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">被驱逐消息仍留在 recall</text>
+<rect x="1320.0" y="534.3" width="127.0" height="34.9" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="1383.5" y="551.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">仍超限 → all 模式</text>
+<rect x="0.0" y="622.5" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="635.5" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">sleep-time agent（后台）</text>
+<text x="215.0" y="636.5" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">SleeptimeManager(frequency=5)</text>
+<path d="M107.0,693.1 C137.0,693.1 137.0,693.1 167.0,693.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M308.0,693.1 C338.0,693.1 338.0,693.1 368.0,693.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M577.0,693.1 C607.0,693.1 607.0,693.0 637.0,693.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M865.0,718.6 C871.7,722.3 969.2,736.9 885.0,740.6 C800.8,744.3 444.2,744.3 360.0,740.6 C275.8,736.9 373.3,722.3 380.0,718.6" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<path d="M877.0,693.0 C907.0,693.0 907.0,693.0 937.0,693.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="667.5" width="107.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="53.5" y="685.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">前台每轮结束</text>
+<text x="53.5" y="702.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">turn % 5 == 0</text>
+<rect x="167.0" y="667.5" width="141.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="237.5" y="685.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">上次处理之后的消息</text>
+<text x="237.5" y="702.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">stringify_message</text>
+<rect x="368.0" y="667.5" width="209.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="472.5" y="685.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">sleeptime agent</text>
+<text x="472.5" y="702.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">&lt;system-reminder&gt; + Messages</text>
+<rect x="637.0" y="667.5" width="240.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="757.0" y="685.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">memory_replace / insert / rethink</text>
+<text x="757.0" y="702.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory_finish_edits 结束</text>
+<path d="M937.0,675.5999892739383 A47.0,7 0 0 1 1031.0,675.5999892739383 L1031.0,710.4999892739382 A47.0,7 0 0 1 937.0,710.4999892739382 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M937.0,675.5999892739383 A47.0,7 0 0 0 1031.0,675.5999892739383" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="984.0" y="700.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">共享 blocks</text>
+<rect x="597.5" y="736.5" width="50.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="622.5" y="743.4" font-size="11" fill="#7c3aed" text-anchor="middle" dominant-baseline="central">继续编辑</text>
+<rect x="898.5" y="686.2" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="907.0" y="693.0" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">改</text>
+<rect x="0.0" y="777.6" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="790.6" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">archival 插入 / 检索</text>
+<text x="169.0" y="791.6" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">services/passage_manager.py:543 · agent_manager.py:2534</text>
+<path d="M177.0,850.4 C210.0,850.4 210.0,852.8 243.0,852.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M313.0,852.8 C344.5,852.8 344.5,855.2 376.0,855.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M180.0,919.5 C210.0,919.5 210.0,917.1 240.0,917.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M316.0,917.1 C363.7,916.7 411.3,920.1 459.0,914.7 C506.7,909.3 554.3,889.9 602.0,884.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M542.0,855.2 C572.0,855.2 572.0,884.9 602.0,884.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M795.0,884.9 C825.0,884.9 825.0,884.9 855.0,884.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="3.0" y="824.8" width="174.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="90.0" y="842.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">archival_memory_insert</text>
+<text x="90.0" y="859.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">content · tags</text>
+<rect x="243.0" y="827.2" width="70.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="278.0" y="844.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">嵌入</text>
+<text x="278.0" y="862.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">不分块</text>
+<path d="M376.0,829.6000194437308 A83.0,7 0 0 1 542.0,829.6000194437308 L542.0,880.7000194437309 A83.0,7 0 0 1 376.0,880.7000194437309 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M376.0,829.6000194437308 A83.0,7 0 0 0 542.0,829.6000194437308" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="459.0" y="854.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">passages</text>
+<text x="459.0" y="871.6" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">pgvector / Turbopuffer</text>
+<rect x="0.0" y="893.9" width="180.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="90.0" y="911.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">archival_memory_search</text>
+<text x="90.0" y="928.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">query · tags · 日期</text>
+<rect x="240.0" y="899.6" width="76.0" height="34.9" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="278.0" y="917.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">嵌入查询</text>
+<rect x="602.0" y="851.3" width="193.0" height="67.3" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="698.5" y="868.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">向量检索（native）</text>
+<text x="698.5" y="886.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">或 向量+BM25 RRF（TPUF）</text>
+<text x="698.5" y="902.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">tags 后过滤</text>
+<rect x="855.0" y="867.5" width="197.0" height="34.9" rx="17.5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="953.5" y="884.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">[{timestamp, content, tags}]</text>
+<rect x="336.0" y="847.1" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="344.5" y="854.0" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">写</text>
+<rect x="563.5" y="863.2" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="572.0" y="870.0" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">读</text>
+<rect x="0.0" y="982.0" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="995.0" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">conversation_search（recall）</text>
+<text x="257.0" y="996.0" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">message_manager.search_messages_async L1142</text>
+<path d="M196.0,1052.6 C226.0,1052.6 226.0,1086.6 256.0,1086.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M181.0,1120.6 C218.5,1120.6 218.5,1086.6 256.0,1086.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M381.0,1086.6 C411.0,1086.6 411.0,1086.6 441.0,1086.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M545.0,1086.6 C575.0,1086.6 575.0,1086.6 605.0,1086.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="1027.0" width="196.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="98.0" y="1044.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">conversation_search</text>
+<text x="98.0" y="1062.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">query · roles · limit · 日期</text>
+<path d="M15.0,1103.12632704198 A83.0,7 0 0 1 181.0,1103.12632704198 L181.0,1138.02632704198 A83.0,7 0 0 1 15.0,1138.02632704198 Z" fill="#fff7ed" stroke="#c2410c" stroke-width="1.3"/>
+<path d="M15.0,1103.12632704198 A83.0,7 0 0 0 181.0,1103.12632704198" fill="none" stroke="#c2410c" stroke-width="1.3"/>
+<text x="98.0" y="1127.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">messages（全部历史）</text>
+<rect x="256.0" y="1061.0" width="125.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="318.5" y="1078.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">hybrid（TPUF）</text>
+<text x="318.5" y="1096.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">或 SQL ILIKE</text>
+<rect x="441.0" y="1061.0" width="104.0" height="51.1" rx="8.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.4"/>
+<text x="493.0" y="1078.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">过滤</text>
+<text x="493.0" y="1096.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">去掉 tool 消息</text>
+<rect x="605.0" y="1061.0" width="157.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="683.5" y="1078.5" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">{results: [{timestamp,</text>
+<text x="683.5" y="1096.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">role, content}]}</text>
+<rect x="210.0" y="1096.8" width="17.0" height="14.3" fill="#ffffff" rx="3"/>
+<text x="218.5" y="1103.6" font-size="11" fill="#555" text-anchor="middle" dominant-baseline="central">读</text>
+</g></svg>

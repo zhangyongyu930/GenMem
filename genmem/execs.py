@@ -1,4 +1,9 @@
-"""Exec plugin engines (spec §7.3): llm, embedding, rrf, rerank, transform."""
+"""Exec plugin engines (spec_new §7): llm, embedding, rrf, rerank, transform.
+
+An exec rule's `do` is a step list (see steps.py); the `call` verb invokes the plugin's engine
+with the call's parameters.  `do: {<params>}` is shorthand for `do: [{call: {<params>}}]`.
+Engines are pure functions  params → result;  they never see the rest of the rule.
+"""
 from __future__ import annotations
 
 from typing import Any, Dict, List
@@ -6,10 +11,18 @@ from typing import Any, Dict, List
 from . import expr as X
 from .providers import Providers, ProviderError, check_schema, parse_json_output
 from .spec import Plugin, Rule
+from .steps import StepRunner
 
 
 class ExecError(Exception):
     pass
+
+
+# parameters an engine receives unevaluated (templates / schemas / per-item formulas)
+RAW_CALL_PARAMS = {
+    "llm": {"prompt", "system", "output_schema"},
+    "rrf": {"formula"},
+}
 
 
 def _cfg(plugin: Plugin, do: Dict[str, Any]) -> Dict[str, Any]:
@@ -18,40 +31,46 @@ def _cfg(plugin: Plugin, do: Dict[str, Any]) -> Dict[str, Any]:
     return cfg
 
 
-def run_llm(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
-    """One call, or – with ``map: <list>`` – one call per item (the item is bound to ``item``
-    or to the name given by ``item:``); ${result} is then the list of parsed outputs."""
-    do = rule.do or {}
-    if "map" in do:
-        items = X.evaluate(do["map"], ctx) or []
-        name = str(do.get("item", "item"))
-        out = []
-        for i, it in enumerate(items if isinstance(items, list) else [items]):
-            sub = dict(ctx)
-            sub[name] = it
-            sub["index"] = i
-            out.append(_llm_once(plugin, rule, sub, providers, extra_inputs={name: it}))
+class ExecRuntime(StepRunner):
+    kind = "exec"
+    raw_params = ("call",)
+
+    def __init__(self, plugin: Plugin, rule: Rule, providers: Providers):
+        self.plugin, self.rule, self.providers = plugin, rule, providers
+
+    def verb(self, verb, arg, params, ctx, step):
+        if not isinstance(arg, dict):
+            raise ExecError("call needs a mapping of engine parameters")
+        raw = RAW_CALL_PARAMS.get(self.plugin.engine or "", set())
+        call = {k: (v if k in raw else X.evaluate(v, ctx)) for k, v in arg.items()}
+        fn = ENGINES.get(self.plugin.engine or "")
+        if fn is None:
+            raise ExecError(f"unknown engine {self.plugin.engine}")
+        try:
+            return fn(self, call, ctx)
+        except (ProviderError, X.ExprError) as e:
+            raise ExecError(str(e)) from e
+
+    def model_inputs(self, ctx: Dict[str, Any]) -> Dict[str, Any]:
+        """What a (mock) model may look at: enclosing foreach items first, then the rule inputs."""
+        out = {n: ctx.get(n) for n in ctx.get("$items", [])}
+        for n in self.rule.needs:
+            out.setdefault(n.alias, ctx.get(n.alias))
         return out
-    return _llm_once(plugin, rule, ctx, providers)
 
 
-def _llm_once(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers,
-              extra_inputs: Dict[str, Any] = None) -> Any:
-    do = rule.do or {}
-    if do.get("vars"):
-        ctx = dict(ctx)
-        for k, v in do["vars"].items():  # evaluated in order; later vars may use earlier ones
-            ctx[k] = X.evaluate(v, ctx)
+def run_llm(rt: ExecRuntime, do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
+    if "prompt" not in do:
+        raise ExecError("llm call needs a prompt")
     prompt = X.render_template(str(do["prompt"]), ctx)
     system = X.render_template(str(do["system"]), ctx) if do.get("system") else None
-    cfg = _cfg(plugin, do)
-    cfg.setdefault("json", do.get("json", True) is not False)
+    cfg = _cfg(rt.plugin, do)
+    as_json = do.get("json", True) is not False
+    cfg.setdefault("json", as_json)
     schema = do.get("output_schema")
-    inputs = {n.alias: ctx.get(n.alias) for n in rule.needs}
-    if extra_inputs:
-        inputs = dict(extra_inputs, **inputs)
-    text = providers.llm(cfg).complete(prompt, system=system, config=cfg, schema=schema, inputs=inputs)
-    if do.get("json", True) is False:
+    text = rt.providers.llm(cfg).complete(prompt, system=system, config=cfg, schema=schema,
+                                          inputs=rt.model_inputs(ctx))
+    if not as_json:
         return {"text": text}
     value = parse_json_output(text)
     if schema is not None:
@@ -61,30 +80,25 @@ def _llm_once(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Provid
     return value
 
 
-def run_embedding(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
-    do = X.evaluate(rule.do or {}, ctx)
+def run_embedding(rt: ExecRuntime, do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     texts = do.get("texts")
-    cfg = _cfg(plugin, do)
+    cfg = _cfg(rt.plugin, do)
+    emb = rt.providers.embedding(cfg)
     if texts is None:
         return None
     if isinstance(texts, list):
         if do.get("join"):
-            texts = [X.to_text(do.get("sep", "\n")).join(X.to_text(t) for t in texts)]
-            return providers.embedding(cfg).embed(texts, cfg)[0]
-        if not texts:
-            return []
-        return providers.embedding(cfg).embed([X.to_text(t) for t in texts], cfg)
-    return providers.embedding(cfg).embed([X.to_text(texts)], cfg)[0]
+            return emb.embed([X.to_text(do.get("sep", "\n")).join(X.to_text(t) for t in texts)], cfg)[0]
+        return emb.embed([X.to_text(t) for t in texts], cfg) if texts else []
+    return emb.embed([X.to_text(texts)], cfg)[0]
 
 
-def run_rrf(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
+def run_rrf(rt: ExecRuntime, do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     """Reciprocal-rank fusion: score(d) = Σ_i w_i / (k + rank_i(d)).
     ``mode: weighted`` instead sums w_i * item.score (score fusion).
     ``mode: formula`` takes named lists and a per-item ``formula`` (see run_formula)."""
-    raw = rule.do or {}
-    if raw.get("mode") == "formula":
-        return run_formula(raw, ctx)
-    do = X.evaluate(raw, ctx)
+    if do.get("mode") == "formula":
+        return run_formula(do, ctx)
     lists: List[List[Any]] = [l or [] for l in (do.get("lists") or [])]
     k = float(do.get("k", 60))
     key = do.get("key", "node_id")
@@ -120,7 +134,7 @@ def run_rrf(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Provider
     return out
 
 
-def run_formula(raw: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
+def run_formula(do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     """Score fusion with an explicit formula.
 
         lists:      {sem: [...], bm25: [...], boost: [...]}   (items keyed by `key`, default node_id)
@@ -132,7 +146,6 @@ def run_formula(raw: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     Inside `formula`: ${score.<list>} is the item's best score in that list (0 when absent),
     ${any.<list>} is true when that list is non-empty, ${item} is the merged item, and every
     name of the rule context is still visible."""
-    do = {k: (X.evaluate(v, ctx) if k != "formula" else v) for k, v in raw.items()}
     lists: Dict[str, List[Any]] = {k: (v or []) for k, v in (do.get("lists") or {}).items()}
     key = do.get("key", "node_id")
     cands = do.get("candidates")
@@ -175,13 +188,12 @@ def run_formula(raw: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     return out
 
 
-def run_rerank(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
-    do = X.evaluate(rule.do or {}, ctx)
+def run_rerank(rt: ExecRuntime, do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
     cands = list(do.get("candidates") or [])
     field = do.get("field", "text")
-    cfg = _cfg(plugin, do)
+    cfg = _cfg(rt.plugin, do)
     docs = [X.to_text(c.get(field)) if isinstance(c, dict) else X.to_text(c) for c in cands]
-    scores = providers.reranker(cfg).scores(X.to_text(do.get("query")), docs, cfg)
+    scores = rt.providers.reranker(cfg).scores(X.to_text(do.get("query")), docs, cfg)
     out = []
     for c, s in zip(cands, scores):
         d = dict(c) if isinstance(c, dict) else {"value": c}
@@ -196,9 +208,9 @@ def run_rerank(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Provi
     return out
 
 
-def run_transform(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
-    """No external call: ``do`` (if any) is evaluated and becomes ${result}."""
-    return X.evaluate(rule.do, ctx) if rule.do is not None else None
+def run_transform(rt: ExecRuntime, do: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
+    """No external call: the (evaluated) `value` parameter is the result."""
+    return do.get("value")
 
 
 ENGINES = {
@@ -208,13 +220,3 @@ ENGINES = {
     "rerank": run_rerank,
     "transform": run_transform,
 }
-
-
-def run_exec(plugin: Plugin, rule: Rule, ctx: Dict[str, Any], providers: Providers) -> Any:
-    fn = ENGINES.get(plugin.engine or "")
-    if fn is None:
-        raise ExecError(f"unknown engine {plugin.engine}")
-    try:
-        return fn(plugin, rule, ctx, providers)
-    except (ProviderError, X.ExprError) as e:
-        raise ExecError(str(e)) from e

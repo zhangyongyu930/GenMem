@@ -84,19 +84,24 @@ plugins:
               - update: {where: {label: "${c.args.label}"}, append: {value: "${c.args.content}"}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'core_memory_append'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_content}", new: "${c.args.new_content}"}}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'core_memory_replace'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_string}", new: "${c.args.new_string}", unique: true}}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_replace'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, insert_line: {value: {line: "=coalesce(${c.args.insert_line}, -1)", text: "${c.args.new_string}"}}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_insert'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, set: {value: "${c.args.new_memory}"}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_rethink'
                 as: u
-              - let: "={tool: ${c.name}, ok: len(${u_errors}) == 0, result: if(len(${u_errors}) > 0, 'Error: ' + ${u_errors[0].error}, 'Memory block ' + ${c.args.label} + ' updated.')}"
+                errors_as: errs
+              - let: "={tool: ${c.name}, ok: len(${errs}) == 0, result: if(len(${errs}) > 0, 'Error: ' + ${errs[0].error}, 'Memory block ' + ${c.args.label} + ' updated.')}"
                 as: r
         output: "=merge(${s}, results=${results})"
 
@@ -117,13 +122,16 @@ plugins:
               - update: {where: {label: "${c.args.label}"}, replace: {value: {old: "${c.args.old_string}", new: "${c.args.new_string}", unique: true}}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_replace'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, insert_line: {value: {line: "=coalesce(${c.args.insert_line}, -1)", text: "${c.args.new_string}"}}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_insert'
                 as: u
+                errors_as: errs
               - update: {where: {label: "${c.args.label}"}, set: {value: "${c.args.new_memory}"}, only_if: {read_only: {ne: true}}}
                 when: ${c.name} == 'memory_rethink'
                 as: u
-              - {let: "={tool: ${c.name}, ok: len(coalesce(${u_errors}, [])) == 0}", as: r}
+                errors_as: errs
+              - {let: "={tool: ${c.name}, ok: len(coalesce(${errs}, [])) == 0}", as: r}
         output: {edits: "=len(${results})", applied: "=count(${results}, ok=true)"}
 
   - name: archival
@@ -211,7 +219,6 @@ plugins:
         do:
           - {filter: {where: {in_context: true, role: {in: [user, assistant]}}, order_by: created_seq}, as: ctx}
           - {filter: {where: {in_context: true, role: summary}}, as: prev}
-        when: "true"
         output:
           due: "=len(${ctx}) > 30"
           evict_ids: "=pluck(take(${ctx}, floor(len(${ctx}) * 0.3)), 'node_id')"
@@ -252,17 +259,18 @@ plugins:
         needs: [{from: blocks.render, as: s}]
         retry: 2
         do:
-          system: prompts/system.md
-          vars:
-            memory_text: ${s.memory_text}
-            summary_text: "=if(${s.summary}, 'Summary of earlier conversation:\n' + ${s.summary} + '\n', '')"
-            history_text: "=lines(${s.history}, '{role}: {content}')"
-            tool_results_text: "=if(len(${s.trace}) > 0, 'Tool calls so far this turn:\n' + join(fmt(${s.trace}, 'step {step}: {calls} -> {results}')), '')"
-          prompt: prompts/step.md
-          output_schema:
-            thinking: str
-            "message?": str
-            "tool_calls?": [{name: str, args: dict}]
+          - {let: ${s.memory_text}, as: memory_text}
+          - {let: "=if(${s.summary}, 'Summary of earlier conversation:\n' + ${s.summary} + '\n', '')", as: summary_text}
+          - {let: "=lines(${s.history}, '{role}: {content}')", as: history_text}
+          - let: "=if(len(${s.trace}) > 0, 'Tool calls so far this turn:\n' + join(fmt(${s.trace}, 'step {step}: {calls} -> {results}')), '')"
+            as: tool_results_text
+          - call:
+              system: prompts/system.md
+              prompt: prompts/step.md
+              output_schema:
+                thinking: str
+                "message?": str
+                "tool_calls?": [{name: str, args: dict}]
         output: "=merge(${s}, step=${s.step} + 1, thinking=${result.thinking}, calls=coalesce(${result.tool_calls}, []), reply=coalesce(get(get(first(filter(coalesce(${result.tool_calls}, []), name='send_message')), 'args'), 'message'), ${result.message}), results=[])"
 
   - name: summarizer
@@ -274,9 +282,10 @@ plugins:
         needs: [{from: messages.compaction_check, as: c}]
         when: ${c.due}
         do:
-          vars: {transcript: "${c.transcript}"}
-          prompt: prompts/summarizer.md
-          json: false
+          - {let: "${c.transcript}", as: transcript}
+          - call:
+              prompt: prompts/summarizer.md
+              json: false
         output: "=merge(${c}, summary=truncate(${result.text}, 50000))"
 
   - name: sleeper                     # sleeptime agent (single pass of memory edits)
@@ -287,9 +296,11 @@ plugins:
       - name: edit
         needs: [{from: blocks.for_sleeptime, as: w}]
         do:
-          vars: {memory_text: "${w.memory_text}", transcript: "${w.transcript}"}
-          prompt: prompts/sleeptime.md
-          output_schema: {"edits?": [{name: "enum(memory_rethink,memory_insert,memory_replace)", args: dict}]}
+          - {let: "${w.memory_text}", as: memory_text}
+          - {let: "${w.transcript}", as: transcript}
+          - call:
+              prompt: prompts/sleeptime.md
+              output_schema: {"edits?": [{name: "enum(memory_rethink,memory_insert,memory_replace)", args: dict}]}
         output: {edits: "=coalesce(${result.edits}, [])"}
 
   - name: embedder

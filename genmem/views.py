@@ -10,7 +10,8 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import expr as X
-from .spec import Plugin, VIEW_ACTIONS
+from .spec import Plugin
+from .steps import StepRunner
 from .storage import NodeStore
 
 
@@ -83,7 +84,9 @@ def _ids(v: Any) -> List[str]:
     return out
 
 
-class ViewRuntime:
+class ViewRuntime(StepRunner):
+    kind = "view"
+
     def __init__(self, plugin: Plugin, store: NodeStore):
         self.plugin = plugin
         self.store = store
@@ -122,50 +125,8 @@ class ViewRuntime:
         return {n["node_id"] for n in self.store.all() if match_where(n, where)}
 
     # ------------------------------------------------------------------ run
-    def run(self, steps: List[Dict[str, Any]], ctx: Dict[str, Any]) -> Dict[str, Any]:
-        named: Dict[str, Any] = {}
-        for step in steps or []:
-            action = next(k for k in step if k in VIEW_ACTIONS)
-            if "when" in step and not X.eval_condition(step["when"], ctx):
-                if step.get("as") and ("else" in step or step["as"] not in ctx):
-                    ctx[step["as"]] = named[step["as"]] = X.evaluate(step.get("else"), ctx)
-                continue
-            result = self._run_step(action, step, ctx)
-            name = step.get("as")
-            if name:
-                ctx[name] = result
-                named[name] = result
-            ctx["_last"] = result
-        return named
-
-    def _run_step(self, action: str, step: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
-        if action == "foreach":
-            return self._foreach(step, ctx)
-        arg = X.evaluate(step[action], ctx)
-        params = {k: X.evaluate(v, ctx) for k, v in step.items()
-                  if k not in (action, "as", "do", "item", "when", "else")}
-        fn: Callable = getattr(self, "a_" + action)
-        return fn(arg, params, ctx, step)
-
-    def _foreach(self, step: Dict[str, Any], ctx: Dict[str, Any]) -> Any:
-        items = _as_list(X.evaluate(step["foreach"], ctx))
-        item_name = step.get("item", "item")
-        collect = step.get("collect")
-        results = []
-        for i, it in enumerate(items):
-            sub = dict(ctx)
-            sub[item_name] = it
-            sub["index"] = i
-            named = self.run(step.get("do") or [], sub)
-            if collect:
-                v = named.get(collect)
-                if isinstance(v, list):
-                    results.extend(v)
-                elif v is not None:
-                    results.append(v)
-            else:
-                results.append(named)
-        return results
+    def verb(self, verb, arg, params, ctx, step):
+        return getattr(self, "a_" + verb)(arg, params, ctx, step)
 
     # -------------------------------------------------------------- store acts
     def _prep_item(self, it: Any) -> Dict[str, Any]:
@@ -305,8 +266,8 @@ class ViewRuntime:
                     errors.append({"node_id": nid, "error": str(e)})
                     continue
                 out.append(self._out(self.store.update(nid, changes, self._seq, self._ts)))
-        if step.get("as"):
-            ctx[step["as"] + "_errors"] = errors
+        if params.get("errors_as"):
+            ctx[params["errors_as"]] = errors
         if params.get("strict") and errors:
             raise ViewError("; ".join(e["error"] for e in errors))
         return out
@@ -405,9 +366,6 @@ class ViewRuntime:
         return n
 
     # ------------------------------------------------------------ extract acts
-    def a_let(self, arg, params, ctx, step):
-        return arg
-
     def a_get(self, arg, params, ctx, step):
         wv = bool(params.get("with_vectors"))
         if isinstance(arg, (str, int)) and not isinstance(arg, bool):

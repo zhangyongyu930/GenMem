@@ -458,12 +458,15 @@ plugins:
         needs: [{from: messages.store, as: s}]
         retry: 3
         do:
-          map: ${s.peers}
-          item: peer
-          vars:
-            batch_block: "=join(fmt(set(${s.batch}, target=str(equals(${s.batch[*].peer_id}, ${peer}))), '<message idx=\"{idx}\" peer=\"{peer_id}\" target=\"{target}\" time=\"{created_at}\">{content}</message>'))"
-          prompt: prompts/deriver.md
-          output_schema: {explicit: [{source_indices: [int], content: str}]}
+          - foreach: ${s.peers}
+            item: peer
+            as: result
+            do:
+              - let: "=join(fmt(set(${s.batch}, target=str(equals(${s.batch[*].peer_id}, ${peer}))), '<message idx=\"{idx}\" peer=\"{peer_id}\" target=\"{target}\" time=\"{created_at}\">{content}</message>'))"
+                as: batch_block
+              - call:
+                  prompt: prompts/deriver.md
+                  output_schema: {explicit: [{source_indices: [int], content: str}]}
         output:
           session_id: ${s.session_id}
           batch: ${s.batch}
@@ -478,17 +481,19 @@ plugins:
         needs: [{from: summaries.previous, as: p}]
         when: ${p.short_due}
         do:
-          vars: {conversation: "=lines(${p.short_msgs}, '{peer_id}: {content}')"}
-          prompt: prompts/short_summary.md
-          json: false
+          - {let: "=lines(${p.short_msgs}, '{peer_id}: {content}')", as: conversation}
+          - call:
+              prompt: prompts/short_summary.md
+              json: false
         output: {session_id: "${p.session_id}", summary_type: short, content: "${result.text}", last_seq: "${p.short_at}"}
       - name: long
         needs: [{from: summaries.previous, as: p}]
         when: ${p.long_due}
         do:
-          vars: {conversation: "=lines(${p.long_msgs}, '{peer_id}: {content}')"}
-          prompt: prompts/long_summary.md
-          json: false
+          - {let: "=lines(${p.long_msgs}, '{peer_id}: {content}')", as: conversation}
+          - call:
+              prompt: prompts/long_summary.md
+              json: false
         output: {session_id: "${p.session_id}", summary_type: long, content: "${result.text}", last_seq: "${p.long_at}"}
 
   - name: deducer                     # dreamer DeductionSpecialist
@@ -500,18 +505,17 @@ plugins:
         needs: [{from: collections.card_for_dream, as: s}]
         retry: 2
         do:
-          vars:
-            hints: ""
-            card_rules: prompts/peer_card_rules.md
-            card_block: "=join(${s.card})"
-            explicit_block: "=lines(${s.explicit}, '[{node_id}] {content}')"
-            derived_block: "=lines(${s.derived}, '[{node_id}] ({level}) {content}')"
-          prompt: prompts/deduction.md
-          output_schema:
-            deductive: [{content: str, source_ids: [str], premises: [str]}]
-            "delete_ids?": [str]
-            "card_add?": [str]
-            "card_remove?": [str]
+          - {let: "", as: hints}
+          - {let: "=join(${s.card})", as: card_block}
+          - {let: "=lines(${s.explicit}, '[{node_id}] {content}')", as: explicit_block}
+          - {let: "=lines(${s.derived}, '[{node_id}] ({level}) {content}')", as: derived_block}
+          - call:
+              prompt: prompts/deduction.md
+              output_schema:
+                deductive: [{content: str, source_ids: [str], premises: [str]}]
+                "delete_ids?": [str]
+                "card_add?": [str]
+                "card_remove?": [str]
         output:
           s: ${s}
           items: "${result.deductive}"
@@ -528,10 +532,11 @@ plugins:
         needs: [{from: collections.apply_card, as: s}]
         retry: 2
         do:
-          vars: {obs_block: "=lines(${s.observations}, '[{node_id}] ({level}) {content}')"}
-          prompt: prompts/induction.md
-          output_schema:
-            inductive: [{content: str, source_ids: [str], "sources?": [str], pattern_type: "enum(preference,behavior,personality,tendency,correlation)", confidence: "enum(medium,high,low)"}]
+          - {let: "=lines(${s.observations}, '[{node_id}] ({level}) {content}')", as: obs_block}
+          - call:
+              prompt: prompts/induction.md
+              output_schema:
+                inductive: [{content: str, source_ids: [str], "sources?": [str], pattern_type: "enum(preference,behavior,personality,tendency,correlation)", confidence: "enum(medium,high,low)"}]
         output:
           s: ${s}
           # source_ids must resolve to ≥ 2 real observations (agent_tools.py)
@@ -545,13 +550,15 @@ plugins:
       - name: step
         needs: [{from: conclusions.chat_search, as: s}]
         do:
-          vars:
-            card_block: "=if(len(${s.card}) > 0, join(${s.card}), '(empty)')"
-            history_block: "=if(len(coalesce(${s.history}, [])) > 0, '<session_history>\n' + lines(${s.history}, '{peer_id}: {content}') + '\n</session_history>', '')"
-            evidence_block: "=lines(${s.evidence}, '[{node_id}] ({level}) {content}')"
-            force_line: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: answer now with done=true.', '')"
-          prompt: prompts/dialectic.md
-          output_schema: {done: bool, answer: str, "search_query?": str}
+          - {let: "=if(len(${s.card}) > 0, join(${s.card}), '(empty)')", as: card_block}
+          - let: "=if(len(coalesce(${s.history}, [])) > 0, '<session_history>\n' + lines(${s.history}, '{peer_id}: {content}') + '\n</session_history>', '')"
+            as: history_block
+          - {let: "=lines(${s.evidence}, '[{node_id}] ({level}) {content}')", as: evidence_block}
+          - let: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: answer now with done=true.', '')"
+            as: force_line
+          - call:
+              prompt: prompts/dialectic.md
+              output_schema: {done: bool, answer: str, "search_query?": str}
         output: "=merge(${s}, iteration=${s.iteration} + 1, done=${result.done} or ${s.iteration} + 1 >= ${s.max_iterations}, answer=${result.answer}, search_query=coalesce(${result.search_query}, ${s.search_query}))"
 
   - name: fuser

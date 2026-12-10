@@ -27,8 +27,8 @@ def runtime(tmp_path):
 
 def run(rt, steps, ctx=None):
     ctx = {} if ctx is None else ctx
-    named = rt.run(steps, ctx)
-    return dict(ctx, **named)
+    rt.run(steps, ctx)
+    return ctx
 
 
 def test_store_actions(tmp_path):
@@ -39,7 +39,7 @@ def test_store_actions(tmp_path):
          "existing_as": "dups"},
         {"upsert": {"kind": "c", "text": "beta", "n": 1}, "key": "text", "inc": {"n": 1}, "as": "up"},
         {"update": {"where": {"text": "alpha"}, "append": {"tags": "y"}, "set": {"n": 5}}, "as": "u"},
-        {"update": {"where": {"text": "alpha"}, "replace": {"text": {"old": "zzz", "new": "q"}}}, "as": "bad"},
+        {"update": {"where": {"text": "alpha"}, "replace": {"text": {"old": "zzz", "new": "q"}}}, "as": "bad", "errors_as": "bad_errors"},
         {"filter": {"where": {"n": {"gte": 2}}}, "as": "f"},
     ])
     assert [n["text"] for n in out["new"]] == ["gamma"]

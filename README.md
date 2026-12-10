@@ -1,12 +1,12 @@
 # GenMem
 
-为智能体记忆系统设计的**声明式语言（YAML）及其执行引擎（Python）**。设计见 [`intent.md`](intent.md)、[`spec_brief.md`](spec_brief.md)、[`spec.md`](spec.md)。
+为智能体记忆系统设计的**声明式语言（YAML）及其执行引擎（Python）**。设计见 [`intent.md`](intent.md)、[`spec_brief.md`](spec_brief.md)、[`spec.md`](spec.md)（草案 v0.3）。**当前规范是 [`spec_new.md`](spec_new.md)（v1.0）**：它把实现四个参考系统时加的扩展并入了原生设计，执行引擎完全按它实现。
 
 - 消息队列只追加，是唯一的真实消息来源（Event Sourcing）；
 - Plugin（门控发 / View / 执行 / 门控收）是唯一的收发者，只通过消息协作；
 - 记忆设计者只写 YAML 和 prompt，所有规则执行、模型调用、存储读写都由引擎发起。
 
-`systems/` 下用这门语言完整写出了 `3rdMem/` 中的四个记忆系统（Mem0、Hindsight、Honcho、Letta），以及 spec §10 的示例。四个系统都可以直接运行，见 [`systems/README.md`](systems/README.md)。
+`systems/` 下用这门语言完整写出了 `3rdMem/` 中的四个记忆系统（Mem0、Hindsight、Honcho、Letta），以及 spec §10 的示例。四个系统都可以直接运行，见 [`systems/README.md`](systems/README.md)。每个系统都有三张图：原系统流程、消息队列 + Plugin、各操作的消息流，见 [`docs/figures/`](docs/figures/README.md)。
 
 ## 快速开始
 
@@ -52,87 +52,72 @@ mem.stats                 # 每条规则的触发 / 跳过 / 复用 / 失败次�
 
 ## 语言速查
 
+完整定义见 [`spec_new.md`](spec_new.md)；生成新的记忆系统时，可以直接组合 §11 中的常用模式。
+
 ```yaml
 name: my_memory
 plugins:
   - name: gate_in
     kind: gate_in
     operations:
-      add:    {input: {messages: list, user_id: str, k: {type: int, default: 5}, tag: str?}}
-      tidy:   {input: {}, schedule: {every: 3600}}           # 后台操作：engine.tick() 到期时发出
+      add:  {input: {text: str, user_id: str?, k: {type: int, default: 5}}}   # 定时操作可加 schedule: {every: 秒}
   - name: store
     kind: view
-    structure: graph                                         # list | graph
-    node: {text: str, embedding: vector, tags: list?}        # 元信息（node_id、created_seq…）由引擎维护
+    structure: graph                                          # list | graph
+    node: {text: str, hash: str, embedding: vector, n: int?}  # node_id、created_seq 等元信息由引擎维护
     edges: [{type: mentions}]
-    storage:
-      nodes:  {backend: sqlite, path: store.db}              # sqlite | memory
-      vector: {backend: flat, field: embedding}              # flat | sqlite-vec（同一个适配器）
-      text:   {backend: fts5, field: text}                   # 或 fields: [a, b]
+    storage: {vector: {backend: flat, field: embedding}, text: {backend: fts5, field: text}}
     rules:
       - name: save
         needs: [{from: embedder.embed, as: e}]
-        do:                                                  # 按顺序执行的动作，as 命名结果
+        do:                                                   # 所有规则的 do 都是步骤列表
           - {insert_new: "${e.items}", key: hash, similar: {min_score: 0.95}, on_existing: {inc: {n: 1}}, as: added}
-          - {foreach: "${added}", item: a, do: [{link: {from: "${a.node_id}", to: "${e.ids}", type: mentions}}]}
-          - {count: {}, as: total, when: "len(${added}) > 0", else: 0}   # 单个动作也可以带 when/else
-        output: {added: "${added}", total: "${total}"}
+          - {count: {}, as: total, when: "len(${added}) > 0", else: 0}
+        output: {added: "${added}", total: "${total}"}        # 省略 output 时输出最后一步的结果
+  - name: embedder
+    kind: exec
+    engine: embedding
+    rules:
+      - name: embed
+        needs: [{from: [gate_in.add, store.save], as: r}]     # 多来源：任一到达即可
+        when: ${r.input}
+        do: {texts: "${r.input.text}"}                        # 简写，等同于 [{call: {...}}]
+        output: {items: [{text: "${r.input.text}", embedding: "${result}", hash: "=md5(${r.input.text})"}]}
+  - name: extractor
+    kind: exec
+    engine: llm
+    rules:
+      - name: per_chunk
+        needs: [{from: gate_in.add, as: r}]
+        do:
+          - {let: "=chunk(${r.input.text}, 2000)", as: chunks}
+          - foreach: ${chunks}                                # 逐项调用模型
+            item: c
+            as: result
+            do:
+              - call: {prompt: "Extract facts from: ${c}", output_schema: {facts: [{text: str}]}}
+  - name: gate_out
+    kind: gate_out
+    rules:
+      - {name: add, needs: [{from: store.save, as: s}, {from: extractor.per_chunk, as: f}], output: {added: "${s.total}", facts: "=flatten(${f[*].facts})"}}
 ```
 
-**规则。** 每条规则有 `needs` / `do` / `output` / `when` / `else` / `retry` / `timeout`；门控收的规则还可以有 `returns_for`。
+**通用规则。**
 
-- `needs[].from` 可以是一个列表，表示"多个来源中任一条消息都能填这个格子"（OR 来源）。智能体循环就是这样写的：第一轮的状态来自门控，后续轮次来自上一轮的结果。
-- 引用失败消息用 `<plugin>.<rule>#error`。
+- 动词：`let`、`foreach` 在所有类型中可用；View 额外有存储动词；执行 Plugin 额外有 `call`。
+- 每个步骤都可以带 `as`、`when`、`else`；辅助结果用显式的 `errors_as`、`existing_as` 绑定。
+- 规则级参数：`when` / `else` / `retry`；门控收还有 `returns_for` / `timeout`；失败消息为 `<plugin>.<rule>#error`。
 
-**View 动作。**
+**表达式。** 只有以 `=` 开头的值才是表达式；`when` 和 `formula` 本身就是表达式。
 
-- 存入：`insert`、`update`、`upsert`、`insert_new`、`delete`、`link`、`unlink`。
-  - `update` 支持 `set`、`inc`、`append`、`prepend`、`remove`、`replace{old,new,unique}`、`insert_line`、`only_if`；失败的修改记在 `<as>_errors` 里。
-  - `upsert` 支持 `key`、`similar`、`keep`、`union`、`inc`。
-- 提取：`get`、`filter{where, order_by, desc, limit}`、`recent`、`count`、`vector_search`、`text_search`、`neighbors`、`spread`（扩散激活）。
-- 组合：`let`、`foreach{item, collect}`。
-- `where` 支持等值匹配，以及 `eq/ne/gt/gte/lt/lte/in/nin/contains/icontains/exists` 和 `and/or/not`。
+- 恰好一个 `${a.b[0]}` 时保留原值的类型；其他含 `${…}` 的字符串是模板。
+- 逐项模板（`fmt`、`lines`）使用 `{字段}`。
+- 内置函数表见 spec_new §4.4。
 
-**执行引擎（`do`）。**
+## 规范的演进
 
-| 引擎 | `do` 的写法 |
-|---|---|
-| `llm` | `prompt` / `system`（可以是 `.md` 文件）、`vars`（为 prompt 预先计算的变量）、`output_schema`（紧凑写法：`{facts: [{text: str, kind: "enum(a,b)"}], "opt?": str}`）、`map` + `item`（逐项调用）、`json: false`（纯文本，结果是 `{text}`） |
-| `embedding` | `texts`、`join` |
-| `rrf` | `lists`、`k`、`weights`、`limit`，或 `mode: weighted`；也可以写 `mode: formula`，用 `${score.<list>}` / `${any.<list>}` / `${item}` 逐项计算融合分 |
-| `rerank` | `query`、`candidates`、`field`、`top_k` |
-| `transform` | 不调用外部模型，只计算 `output` |
+v0.3 的开放问题怎样得到结论、v1.0 改了什么，见 spec_new §13。主要的统一点：
 
-**表达式。** 字符串分三种情况：
-
-- 恰好是一个 `${a.b[0].c}`：得到原值，保留类型。
-- 以 `=` 开头，或以内置函数调用开头（如 `len(${x}) > 0`、`zip(...)`）：作为表达式求值。
-- 其他：作为模板，把 `${...}` 替换成字符串。
-
-路径支持 `.字段`、`[下标]`、`[-1]`、`[*]`（投影），以及 `${$op_id}`、`${$now}`。
-
-表达式没有赋值、循环、lambda，也不能访问 Python 属性。内置函数：
-
-- 数据整形：`len zip set pluck pick omit merge lift explode filter exclude unique sort_by take skip first last flatten concat enumerate lookup count sum min max`
-- 文本：`fmt lines join truncate lower upper strip replace re_replace split sentences chunk tokens approx_tokens take_tokens grep minus`
-- 其他：`if coalesce md5 json str int float round sigmoid div mod floor now date_add hours_between get equals lengths wrap range`
-
-## spec §11 开放问题在实现中的处理
-
-| 开放问题 | 实现的做法 |
-|---|---|
-| 1 表达式能力 | 见上一节。只提供小型、无副作用的表达式和白名单内置函数；需要逐项计算时，用 View 的 `foreach`/`let` 或 `rrf` 的 `formula` |
-| 2 `when` 不成立 | 默认不发消息；声明了 `else:` 就发出 `else` 的内容（规则名不变）。如果操作因此无法再推进，引擎立即抛出 `OperationStalled`，并列出仍在等待的格子，不用等超时 |
-| 3 没有上层调用的流程 | 有两种写法。一是门控发的操作写 `schedule: {every: 秒}`，由 `engine.tick()` 按时发出，每次发出都有新的 `op_id`；二是作为现有操作的后续分支：门控收返回之后，同一 `op_id` 上的其余消息继续处理（Hindsight 写入后自动整合、Letta 每 5 轮运行的 sleep-time、Honcho 达到阈值后的 dream） |
-| 4 Graph 动作集 | `link` / `unlink` / `neighbors{depth, types, direction, min_weight}` / `spread{seeds, types: {类型: 倍率}, decay, depth, min_score}`，加上 `upsert` 的 `similar` 语义匹配（实体消解） |
-| 5 跨操作汇合 | 没有需求：四个系统都能在单个 `op_id` 内表达 |
-| 6 改 YAML 后的重建 | `rebuild_view(name)`：清空这个 View，从头重放整个队列。重放期间不追加消息，已有的输出消息直接复用 |
-| 7 存储后端 | 第一版是 SQLite（节点、边）+ FTS5（BM25）+ flat 余弦向量检索（`sqlite-vec` 这个名字也映射到它） |
-
-其他实现细节：
-
-- View 把"已处理到的 seq"和数据修改放在同一个事务里提交，每条规则用 SAVEPOINT 隔离，规则失败时只回滚这条规则。
-- 执行 Plugin 和门控收重启后从头扫描队列，凡是由相同 `inputs` 产生的消息都已存在，就直接复用，不会再调用模型。
-- Node 的 id 是确定性的（`<seq>.<序号>`），时间戳取自消息的 `ts`，所以重放得到的存储内容完全相同。
-- 门控收的规则只回应它自己的操作（`returns_for` 或同名操作）。
-- 失败消息如果没有被任何规则订阅，调用方会立即收到 `OperationError`。
+- 步骤模型统一了中间变量和逐项处理。llm 的 `vars`/`map` 改为 `let`/`foreach`，`<as>_errors` 改为 `errors_as`。
+- 去掉了"以内置函数调用开头就当表达式"的启发式，改为只认 `=`，并对疑似漏写的情况给出警告。
+- 所有规则（包括门控收）都通过 `#error` 报告失败；省略 `output` 时统一输出最后一步的结果；输入不再做隐式类型转换。

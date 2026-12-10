@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import yaml
 
 from . import expr as X
+from . import steps as S
 
 PLUGIN_KINDS = ("gate_in", "gate_out", "view", "exec")
 NODE_TYPES = ("str", "int", "float", "bool", "vector", "list", "dict", "any", "datetime")
@@ -16,12 +17,7 @@ RESERVED_NODE_FIELDS = {
     "node_id", "created_seq", "updated_seq", "op_id", "version", "created_at", "updated_at",
     "score", "edge",
 }
-VIEW_ACTIONS = (
-    "insert", "update", "upsert", "insert_new", "delete", "link", "unlink",
-    "get", "filter", "recent", "vector_search", "text_search", "neighbors", "spread",
-    "count", "foreach", "let",
-)
-STORE_ACTIONS = {"insert", "update", "upsert", "insert_new", "delete", "link", "unlink"}
+VIEW_ACTIONS = S.COMMON_VERBS + S.VIEW_VERBS
 EXEC_ENGINES = ("llm", "embedding", "rrf", "rerank", "transform")
 ERROR_SUFFIX = "#error"
 
@@ -66,6 +62,7 @@ class Rule:
     retry: int = 0
     timeout: Optional[float] = None
     returns_for: Optional[str] = None
+    steps: List[Dict[str, Any]] = field(default_factory=list)   # normalized `do`
     raw: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -217,13 +214,21 @@ def _parse_rule(raw: Any, where: str, base_dir: str, errors: List[str]) -> Optio
     if len(set(aliases)) != len(aliases):
         errors.append(f"{w}: duplicate alias in needs: {aliases}")
     do = raw.get("do")
-    if isinstance(do, dict):
-        do = dict(do)
-        for k in ("prompt", "system"):
-            if k in do:
-                do[k] = _maybe_file(do[k], base_dir)
-        if isinstance(do.get("vars"), dict):
-            do["vars"] = {k: _maybe_file(v, base_dir) for k, v in do["vars"].items()}
+    if isinstance(do, dict):          # exec shorthand: do: {<engine params>} == do: [{call: {...}}]
+        steps = [{"call": dict(do)}]
+    elif isinstance(do, list):
+        steps = do
+    elif do is None:
+        steps = []
+    else:
+        errors.append(f"{w}: 'do' must be a list of steps (or, for exec plugins, an engine-call mapping)")
+        steps = []
+    for st in S.walk(steps):
+        if isinstance(st.get("call"), dict):
+            st["call"] = dict(st["call"])
+            for k in ("prompt", "system"):
+                if k in st["call"]:
+                    st["call"][k] = _maybe_file(st["call"][k], base_dir)
     return Rule(
         name=name,
         needs=needs,
@@ -236,6 +241,7 @@ def _parse_rule(raw: Any, where: str, base_dir: str, errors: List[str]) -> Optio
         retry=int(raw.get("retry", 0) or 0),
         timeout=float(raw["timeout"]) if raw.get("timeout") is not None else None,
         returns_for=raw.get("returns_for"),
+        steps=steps,
         raw=raw,
     )
 
@@ -348,24 +354,6 @@ def flow_edges(system: System) -> Dict[Tuple[str, str], Set[Tuple[str, str]]]:
     return g
 
 
-def _defined_names_in_do(do: Any) -> List[str]:
-    names = []
-    if isinstance(do, list):
-        for a in do:
-            if isinstance(a, dict):
-                if "as" in a:
-                    names.append(str(a["as"]))
-                if "foreach" in a:
-                    names.append(str(a.get("item", "item")))
-                    names.append("index")
-                    names.extend(_defined_names_in_do(a.get("do")))
-                if "existing_as" in a:
-                    names.append(str(a["existing_as"]))
-                if "update" in a and "as" in a:
-                    names.append(str(a["as"]) + "_errors")
-    return names
-
-
 def validate(system: System) -> None:
     errors: List[str] = []
     warnings: List[str] = []
@@ -388,53 +376,46 @@ def validate(system: System) -> None:
                         errors.append(f"{where}: needs unknown message '{sp}.{sr}'")
             if p.kind != "gate_in" and not r.needs:
                 errors.append(f"{where}: rule has no needs")
-            # alias / reference check
+            # ---- steps: verbs, names, expressions
+            if r.steps and p.kind not in ("view", "exec"):
+                errors.append(f"{where}: {p.kind} rules have no 'do'")
+            if p.kind == "view" and isinstance(r.do, dict):
+                errors.append(f"{where}: view 'do' must be a list of steps")
+            for st in S.walk(r.steps):
+                verb = S.step_verb(st, p.kind)
+                if verb is None:
+                    errors.append(f"{where}: each step needs exactly one verb of {S.verbs_for(p.kind)}, got {list(st)}")
+                elif verb == "call" and p.engine == "llm" and "prompt" not in (st["call"] or {}):
+                    errors.append(f"{where}: llm call needs a prompt")
+                if "when" in st:
+                    _check_condition(st["when"], where, errors)
             defined = {n.alias for n in r.needs} | {"$op_id", "$now", "$plugin", "$rule", "$seq"}
-            if p.kind == "view":
-                defined |= set(_defined_names_in_do(r.do))
-                for a in (r.do or []) if isinstance(r.do, list) else []:
-                    if isinstance(a, dict):
-                        acts = [k for k in a if k in VIEW_ACTIONS]
-                        if len(acts) != 1:
-                            errors.append(f"{where}: each do-step needs exactly one action of {VIEW_ACTIONS}, got {list(a)}")
-                if r.do is not None and not isinstance(r.do, list):
-                    errors.append(f"{where}: view 'do' must be a list of actions")
-            if p.kind == "exec":
-                defined.add("result")
-                if p.engine == "rrf":
-                    defined |= {"score", "any", "item"}
-                if isinstance(r.do, dict) and isinstance(r.do.get("vars"), dict):
-                    defined |= set(r.do["vars"])
-                if isinstance(r.do, dict) and "map" in r.do:
-                    defined |= {str(r.do.get("item", "item")), "index"}
-            refs = X.collect_refs([r.do, r.output, r.else_]) + X.collect_refs(r.when)
+            defined |= S.all_names(r.steps)
+            if p.kind == "exec" and p.engine == "rrf":
+                defined |= {"score", "any", "item"}   # per-item names inside `formula`
+            refs = X.collect_refs([r.steps, r.output, r.else_]) + X.collect_refs(r.when)
             for ref in refs:
                 try:
                     root = X.ref_root(ref)
                 except X.ExprError as e:
                     errors.append(f"{where}: {e}")
                     continue
-                if root not in defined and not (p.kind == "view" and root == "item"):
+                if root not in defined:
                     errors.append(f"{where}: reference ${{{ref}}} uses undefined name '{root}'")
-            for s in _strings(r.when) + _strings(r.output) + _strings(r.do) + _strings(r.else_):
-                mode = X.string_mode(s)
-                if mode == "expr" and s.startswith("="):
+            for sv in _strings(r.output) + _strings(r.steps, skip=_NON_VALUE_KEYS) + _strings(r.else_):
+                if sv.startswith("="):
                     try:
-                        X.compile_expr(s[1:])
+                        X.compile_expr(sv[1:])
                     except X.ExprError as e:
-                        errors.append(f"{where}: bad expression {s!r}: {e}")
-            if isinstance(r.when, str):
-                try:
-                    X.compile_expr(r.when[1:] if r.when.startswith("=") else r.when)
-                except X.ExprError as e:
-                    errors.append(f"{where}: bad 'when' expression {r.when!r}: {e}")
+                        errors.append(f"{where}: bad expression {sv!r}: {e}")
+                elif X.looks_like_expression(sv):
+                    warnings.append(f"{where}: {sv[:40]!r} looks like an expression but is a literal/template; prefix it with '='")
+            if r.when is not None:
+                _check_condition(r.when, where, errors)
             if p.kind == "gate_out":
                 target = r.returns_for or r.name
                 if target not in ops:
                     errors.append(f"{where}: gate_out rule returns for unknown operation '{target}'")
-            if p.kind == "exec" and p.engine == "llm":
-                if not isinstance(r.do, dict) or "prompt" not in r.do:
-                    errors.append(f"{where}: llm rules need do.prompt")
 
     # reachability: every op must reach a gate_out rule that returns for it
     g = flow_edges(system)
@@ -477,13 +458,25 @@ def validate(system: System) -> None:
         raise SpecError(errors)
 
 
-def _strings(v: Any) -> List[str]:
+def _check_condition(cond: Any, where: str, errors: List[str]) -> None:
+    if isinstance(cond, str):
+        try:
+            X.compile_expr(cond[1:] if cond.startswith("=") else cond)
+        except X.ExprError as e:
+            errors.append(f"{where}: bad 'when' expression {cond!r}: {e}")
+
+
+# keys whose strings are not YAML values: conditions, per-item formulas, schemas, prompt templates
+_NON_VALUE_KEYS = ("when", "formula", "output_schema", "prompt", "system")
+
+
+def _strings(v: Any, skip: tuple = ()) -> List[str]:
     if isinstance(v, str):
         return [v]
     if isinstance(v, dict):
-        return [s for x in v.values() for s in _strings(x)]
+        return [s for k, x in v.items() if k not in skip for s in _strings(x, skip)]
     if isinstance(v, list):
-        return [s for x in v for s in _strings(x)]
+        return [s for x in v for s in _strings(x, skip)]
     return []
 
 

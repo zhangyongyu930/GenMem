@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2868" height="826" viewBox="0 0 2868 826" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<defs><marker id="ah16a34a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker><marker id="ah2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker></defs>
+<rect width="2868" height="826" fill="#ffffff"/>
+<g transform="translate(20,20)">
+<text x="0.0" y="0.0" font-size="22" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">Honcho 3.8.0 — GenMem 形式：消息队列 + Plugin</text>
+<text x="0.0" y="26.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">由 systems/honcho/honcho.yaml 自动生成。所有 Plugin 只通过只追加的消息队列协作：规则按 &lt;plugin&gt;.&lt;rule&gt; 订阅消息（← 后为订阅的来源，“|” 为多来源），触发后向队列发出一条输出消息。</text>
+<text x="0.0" y="45.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">门控（发）把上层调用写成第一条消息（新 op_id）；门控（收）等到同一 op_id 的结果消息后返回给上层。</text>
+<rect x="0.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+<text x="32.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（发）</text>
+<rect x="114.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.2"/>
+<text x="146.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">View（私有存储）</text>
+<rect x="268.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.2"/>
+<text x="300.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · llm</text>
+<rect x="383.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="415.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · embedding / rrf / rerank / transform</text>
+<rect x="702.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="734.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（收）</text>
+<rect x="0.0" y="114.0" width="330.0" height="275.0" rx="10.0" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+<rect x="0.0" y="114.0" width="330.0" height="47.0" rx="10.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.6"/>
+<text x="12.0" y="131.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">gate_in</text>
+<text x="12.0" y="150.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">门控（发） · 上层操作</text>
+<text x="12.0" y="175.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• add_messages(session_id, messages)</text>
+<text x="12.0" y="192.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• chat(peer_id, query, target?, session_id?,</text>
+<text x="22.0" y="209.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">reasoning_level?)</text>
+<text x="12.0" y="226.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_context(session_id, tokens?, peer_target?,</text>
+<text x="22.0" y="243.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">summary?)</text>
+<text x="12.0" y="260.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• search(query, session_id?, peer_id?, limit?)</text>
+<text x="12.0" y="277.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_representation(peer_id, target?,</text>
+<text x="22.0" y="294.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">search_query?, max_conclusions?)</text>
+<text x="12.0" y="311.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_peer_card(peer_id, target?)</text>
+<text x="12.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set_peer_card(peer_id, target?, peer_card)</text>
+<text x="12.0" y="345.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_summaries(session_id)</text>
+<text x="12.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• dream(observer, observed?)</text>
+<path d="M147.0,391.0 C147.0,412.0 147.0,412.0 147.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="139.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<rect x="356.0" y="165.0" width="330.0" height="224.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="356.0" y="165.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="368.0" y="182.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">embedder</text>
+<text x="368.0" y="201.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · embedding · text-embedding-3-small</text>
+<text x="368.0" y="226.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_messages  ← gate_in.add_messages</text>
+<text x="368.0" y="243.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_observations（条件）  ← deriver.derive</text>
+<text x="368.0" y="260.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_deductive（条件）  ← deducer.deduce</text>
+<text x="368.0" y="277.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_inductive（条件）  ← inducer.induce</text>
+<text x="368.0" y="294.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_dialectic（条件）  ←</text>
+<text x="378.0" y="311.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">messages.chat_history | dialectic.step</text>
+<text x="368.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_rep_query（条件）  ←</text>
+<text x="378.0" y="345.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">gate_in.get_representation</text>
+<text x="368.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_search  ← gate_in.search</text>
+<path d="M503.0,391.0 C503.0,412.0 503.0,412.0 503.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="495.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M539.0,433.0 C539.0,412.0 539.0,412.0 539.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="547.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="712.0" y="301.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="712.0" y="301.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="724.0" y="318.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">deriver</text>
+<text x="724.0" y="337.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-5.4-mini</text>
+<text x="724.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• derive  ← messages.store</text>
+<path d="M859.0,391.0 C859.0,412.0 859.0,412.0 859.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="851.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M895.0,433.0 C895.0,412.0 895.0,412.0 895.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="903.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1068.0" y="284.0" width="330.0" height="105.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="1068.0" y="284.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="1080.0" y="301.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">summarizer</text>
+<text x="1080.0" y="320.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-5.4-mini</text>
+<text x="1080.0" y="345.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• short（条件）  ← summaries.previous</text>
+<text x="1080.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• long（条件）  ← summaries.previous</text>
+<path d="M1215.0,391.0 C1215.0,412.0 1215.0,412.0 1215.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1207.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1251.0,433.0 C1251.0,412.0 1251.0,412.0 1251.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1259.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1424.0" y="301.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="1424.0" y="301.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="1436.0" y="318.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">deducer</text>
+<text x="1436.0" y="337.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-5.4-mini</text>
+<text x="1436.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• deduce  ← collections.card_for_dream</text>
+<path d="M1571.0,391.0 C1571.0,412.0 1571.0,412.0 1571.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1563.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1607.0,433.0 C1607.0,412.0 1607.0,412.0 1607.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1615.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1780.0" y="301.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="1780.0" y="301.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="1792.0" y="318.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">inducer</text>
+<text x="1792.0" y="337.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-5.4-mini</text>
+<text x="1792.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• induce  ← collections.apply_card</text>
+<path d="M1927.0,391.0 C1927.0,412.0 1927.0,412.0 1927.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1919.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1963.0,433.0 C1963.0,412.0 1963.0,412.0 1963.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1971.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="2136.0" y="301.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="2136.0" y="301.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="2148.0" y="318.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">dialectic</text>
+<text x="2148.0" y="337.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-5.4-mini</text>
+<text x="2148.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• step  ← conclusions.chat_search</text>
+<path d="M2283.0,391.0 C2283.0,412.0 2283.0,412.0 2283.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="2275.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M2319.0,433.0 C2319.0,412.0 2319.0,412.0 2319.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2327.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="2492.0" y="284.0" width="330.0" height="105.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="2492.0" y="284.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="2504.0" y="301.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">fuser</text>
+<text x="2504.0" y="320.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · rrf</text>
+<text x="2504.0" y="345.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• fuse  ← messages.semantic, messages.fulltext,</text>
+<text x="2514.0" y="362.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">embedder.embed_search</text>
+<path d="M2639.0,391.0 C2639.0,412.0 2639.0,412.0 2639.0,433.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="2631.0" y="412.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M2675.0,433.0 C2675.0,412.0 2675.0,412.0 2675.0,391.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2683.0" y="412.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="534.0" y="545.0" width="330.0" height="173.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="534.0" y="545.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="546.0" y="562.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">messages</text>
+<text x="546.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 7 字段 · SQLite+向量+FTS5</text>
+<text x="546.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• store  ← embedder.embed_messages</text>
+<text x="546.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• summary_window（条件）  ← messages.store</text>
+<text x="546.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• chat_history  ← collections.chat_start</text>
+<text x="546.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• for_context  ← summaries.for_context</text>
+<text x="546.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• semantic  ← embedder.embed_search</text>
+<text x="546.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• fulltext  ← embedder.embed_search</text>
+<path d="M681.0,501.0 C681.0,522.0 681.0,522.0 681.0,543.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="673.0" y="522.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M717.0,543.0 C717.0,522.0 717.0,522.0 717.0,501.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="725.0" y="522.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="890.0" y="545.0" width="330.0" height="241.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="890.0" y="545.0" width="330.0" height="64.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="902.0" y="562.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">conclusions</text>
+<text x="902.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · Graph[Node] · 13 字段 ·</text>
+<text x="902.0" y="598.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">SQLite+向量+FTS5 · 边: derived_from</text>
+<text x="902.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• save_explicit  ← embedder.embed_observations</text>
+<text x="902.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• dream_input（条件）  ← gate_in.dream |</text>
+<text x="912.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">collections.bump</text>
+<text x="902.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• apply_deduction  ← embedder.embed_deductiv</text>
+<text x="912.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">e</text>
+<text x="902.0" y="708.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• apply_induction  ← embedder.embed_inductive</text>
+<text x="902.0" y="725.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• chat_search  ← embedder.embed_dialectic</text>
+<text x="902.0" y="742.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• representation  ← embedder.embed_rep_query</text>
+<text x="912.0" y="759.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">| collections.for_context</text>
+<path d="M1037.0,501.0 C1037.0,522.0 1037.0,522.0 1037.0,543.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1029.0" y="522.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1073.0,543.0 C1073.0,522.0 1073.0,522.0 1073.0,501.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1081.0" y="522.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1246.0" y="545.0" width="330.0" height="207.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="1246.0" y="545.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="1258.0" y="562.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">collections</text>
+<text x="1258.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 6 字段 · SQLite</text>
+<text x="1258.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• bump  ← conclusions.save_explicit</text>
+<text x="1258.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• card_for_dream  ← conclusions.dream_input</text>
+<text x="1258.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• apply_card  ← conclusions.apply_deduction</text>
+<text x="1258.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• mark_dreamed  ← conclusions.apply_induction</text>
+<text x="1258.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_card  ← gate_in.get_peer_card</text>
+<text x="1258.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set_card  ← gate_in.set_peer_card</text>
+<text x="1258.0" y="708.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• chat_start  ← gate_in.chat</text>
+<text x="1258.0" y="725.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• for_context  ← messages.for_context</text>
+<path d="M1393.0,501.0 C1393.0,522.0 1393.0,522.0 1393.0,543.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1385.0" y="522.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1429.0,543.0 C1429.0,522.0 1429.0,522.0 1429.0,501.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1437.0" y="522.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1602.0" y="545.0" width="330.0" height="139.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="1602.0" y="545.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="1614.0" y="562.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">summaries</text>
+<text x="1614.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 5 字段 · SQLite</text>
+<text x="1614.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• previous  ← messages.summary_window</text>
+<text x="1614.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• save  ← summarizer.short | summarizer.long</text>
+<text x="1614.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• for_context  ← gate_in.get_context</text>
+<text x="1614.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• list  ← gate_in.get_summaries</text>
+<path d="M1749.0,501.0 C1749.0,522.0 1749.0,522.0 1749.0,543.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1741.0" y="522.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1785.0,543.0 C1785.0,522.0 1785.0,522.0 1785.0,501.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1793.0" y="522.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1958.0" y="545.0" width="330.0" height="241.0" rx="10.0" fill="#ffffff" stroke="#16a34a" stroke-width="1.6"/>
+<rect x="1958.0" y="545.0" width="330.0" height="47.0" rx="10.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+<text x="1970.0" y="562.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">gate_out</text>
+<text x="1970.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">门控（收）</text>
+<text x="1970.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• add_messages  ← messages.store</text>
+<text x="1970.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• chat（条件）  ← dialectic.step</text>
+<text x="1970.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_context  ← conclusions.representation</text>
+<text x="1970.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• search  ← fuser.fuse</text>
+<text x="1970.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_representation  ← conclusions.representatio</text>
+<text x="1980.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">n</text>
+<text x="1970.0" y="708.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_peer_card  ← collections.get_card</text>
+<text x="1970.0" y="725.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set_peer_card  ← collections.set_card</text>
+<text x="1970.0" y="742.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• get_summaries  ← summaries.list</text>
+<text x="1970.0" y="759.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• dream  ← collections.mark_dreamed</text>
+<path d="M2105.0,501.0 C2105.0,522.0 2105.0,522.0 2105.0,543.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2097.0" y="522.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<rect x="-6.0" y="435.0" width="2834.0" height="64.0" rx="12.0" fill="#e5e7eb" stroke="#374151" stroke-width="2"/>
+<text x="14.0" y="455.0" font-size="16" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">消息队列（只追加 · 唯一的真实消息来源）</text>
+<rect x="14.0" y="471.0" width="39.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="33.5" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">seq</text>
+<rect x="59.0" y="471.0" width="54.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="86.0" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">plugin</text>
+<rect x="119.0" y="471.0" width="40.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="139.0" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">rule</text>
+<rect x="165.0" y="471.0" width="51.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="190.5" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">op_id</text>
+<rect x="222.0" y="471.0" width="109.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="276.5" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">content (JSON)</text>
+<rect x="337.0" y="471.0" width="54.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="364.0" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">inputs</text>
+<rect x="397.0" y="471.0" width="29.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="411.5" y="481.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">ts</text>
+<text x="2814.0" y="467.0" font-size="12" fill="#374151" text-anchor="end" dominant-baseline="central">13 个 Plugin · 56 种消息来源（plugin.rule）· 另有每条规则的 #error 消息</text>
+</g></svg>

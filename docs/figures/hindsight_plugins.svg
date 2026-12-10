@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2868" height="826" viewBox="0 0 2868 826" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<defs><marker id="ah16a34a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker><marker id="ah2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker></defs>
+<rect width="2868" height="826" fill="#ffffff"/>
+<g transform="translate(20,20)">
+<text x="0.0" y="0.0" font-size="22" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">Hindsight 1.3.1 — GenMem 形式：消息队列 + Plugin</text>
+<text x="0.0" y="26.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">由 systems/hindsight/hindsight.yaml 自动生成。所有 Plugin 只通过只追加的消息队列协作：规则按 &lt;plugin&gt;.&lt;rule&gt; 订阅消息（← 后为订阅的来源，“|” 为多来源），触发后向队列发出一条输出消息。</text>
+<text x="0.0" y="45.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">门控（发）把上层调用写成第一条消息（新 op_id）；门控（收）等到同一 op_id 的结果消息后返回给上层。</text>
+<rect x="0.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+<text x="32.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（发）</text>
+<rect x="114.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.2"/>
+<text x="146.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">View（私有存储）</text>
+<rect x="268.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.2"/>
+<text x="300.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · llm</text>
+<rect x="383.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="415.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · embedding / rrf / rerank / transform</text>
+<rect x="702.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="734.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（收）</text>
+<rect x="0.0" y="114.0" width="330.0" height="241.0" rx="10.0" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+<rect x="0.0" y="114.0" width="330.0" height="47.0" rx="10.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.6"/>
+<text x="12.0" y="131.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">gate_in</text>
+<text x="12.0" y="150.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">门控（发） · 上层操作</text>
+<text x="12.0" y="175.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• retain(content, context?, timestamp?,</text>
+<text x="22.0" y="192.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">document_id?, tags?)</text>
+<text x="12.0" y="209.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• recall(query, types?, budget?, max_tokens?,</text>
+<text x="22.0" y="226.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">rerank?, start_date?, end_date?)</text>
+<text x="12.0" y="243.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• reflect(query, context?, max_iterations?)</text>
+<text x="12.0" y="260.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• consolidate(batch_size?)  定时 每 3600s</text>
+<text x="12.0" y="277.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set_bank(mission?, disposition?)</text>
+<text x="12.0" y="294.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• create_mental_model(name, source_query)</text>
+<text x="12.0" y="311.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• refresh_mental_model(name)</text>
+<text x="12.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• list_mental_models()</text>
+<path d="M147.0,357.0 C147.0,378.0 147.0,378.0 147.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="139.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<rect x="356.0" y="267.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="356.0" y="267.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="368.0" y="284.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">extractor</text>
+<text x="368.0" y="303.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-4o-mini</text>
+<text x="368.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• extract（条件）  ← bank.for_retain</text>
+<path d="M503.0,357.0 C503.0,378.0 503.0,378.0 503.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="495.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M539.0,399.0 C539.0,378.0 539.0,378.0 539.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="547.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="712.0" y="267.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="712.0" y="267.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="724.0" y="284.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">consolidator</text>
+<text x="724.0" y="303.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-4o-mini</text>
+<text x="724.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• consolidate（条件）  ← memory.unconsolidated</text>
+<path d="M859.0,357.0 C859.0,378.0 859.0,378.0 859.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="851.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M895.0,399.0 C895.0,378.0 895.0,378.0 895.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="903.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1068.0" y="267.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#db2777" stroke-width="1.6"/>
+<rect x="1068.0" y="267.0" width="330.0" height="47.0" rx="10.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.6"/>
+<text x="1080.0" y="284.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">reflector</text>
+<text x="1080.0" y="303.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · llm · gpt-4o-mini</text>
+<text x="1080.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• step  ← memory.reflect_search</text>
+<path d="M1215.0,357.0 C1215.0,378.0 1215.0,378.0 1215.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1207.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1251.0,399.0 C1251.0,378.0 1251.0,378.0 1251.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1259.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1424.0" y="182.0" width="330.0" height="173.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="1424.0" y="182.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="1436.0" y="199.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">embedder</text>
+<text x="1436.0" y="218.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · embedding · BAAI/bge-small-en-v1.5</text>
+<text x="1436.0" y="243.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_units（条件）  ← extractor.extract</text>
+<text x="1436.0" y="260.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_recall  ← gate_in.recall</text>
+<text x="1436.0" y="277.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_reflect（条件）  ←</text>
+<text x="1446.0" y="294.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">mental_models.attach | reflector.step</text>
+<text x="1436.0" y="311.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• embed_observations（条件）  ←</text>
+<text x="1446.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">consolidator.consolidate</text>
+<path d="M1571.0,357.0 C1571.0,378.0 1571.0,378.0 1571.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1563.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1607.0,399.0 C1607.0,378.0 1607.0,378.0 1607.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1615.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="1780.0" y="233.0" width="330.0" height="122.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="1780.0" y="233.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="1792.0" y="250.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">fuser</text>
+<text x="1792.0" y="269.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · rrf</text>
+<text x="1792.0" y="294.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• fuse  ← memory.semantic, memory.bm25,</text>
+<text x="1802.0" y="311.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">memory.graph, memory.temporal,</text>
+<text x="1802.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">embedder.embed_recall</text>
+<path d="M1927.0,357.0 C1927.0,378.0 1927.0,378.0 1927.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1919.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M1963.0,399.0 C1963.0,378.0 1963.0,378.0 1963.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1971.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="2136.0" y="267.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="2136.0" y="267.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="2148.0" y="284.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">reranker</text>
+<text x="2148.0" y="303.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · rerank</text>
+<text x="2148.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• rerank（条件）  ← fuser.fuse</text>
+<path d="M2283.0,357.0 C2283.0,378.0 2283.0,378.0 2283.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="2275.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M2319.0,399.0 C2319.0,378.0 2319.0,378.0 2319.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2327.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="2492.0" y="267.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="2492.0" y="267.0" width="330.0" height="47.0" rx="10.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="2504.0" y="284.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">booster</text>
+<text x="2504.0" y="303.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">执行 · rrf</text>
+<text x="2504.0" y="328.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• boost  ← reranker.rerank</text>
+<path d="M2639.0,357.0 C2639.0,378.0 2639.0,378.0 2639.0,399.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="2631.0" y="378.0" font-size="12" fill="#2563eb" text-anchor="end" dominant-baseline="central">发</text>
+<path d="M2675.0,399.0 C2675.0,378.0 2675.0,378.0 2675.0,357.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2683.0" y="378.0" font-size="12" fill="#16a34a" text-anchor="start" dominant-baseline="central">收</text>
+<rect x="534.0" y="511.0" width="330.0" height="88.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="534.0" y="511.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="546.0" y="528.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">documents</text>
+<text x="546.0" y="547.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 7 字段 · SQLite</text>
+<text x="546.0" y="572.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• store  ← gate_in.retain</text>
+<path d="M681.0,467.0 C681.0,488.0 681.0,488.0 681.0,509.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="673.0" y="488.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M717.0,509.0 C717.0,488.0 717.0,488.0 717.0,467.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="725.0" y="488.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="890.0" y="511.0" width="330.0" height="139.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="890.0" y="511.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="902.0" y="528.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">bank</text>
+<text x="902.0" y="547.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 3 字段 · SQLite</text>
+<text x="902.0" y="572.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set  ← gate_in.set_bank</text>
+<text x="902.0" y="589.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• for_retain  ← documents.store</text>
+<text x="902.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• reflect_start  ← gate_in.reflect |</text>
+<text x="912.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">mental_models.refresh_start</text>
+<path d="M1037.0,467.0 C1037.0,488.0 1037.0,488.0 1037.0,509.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1029.0" y="488.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1073.0,509.0 C1073.0,488.0 1073.0,488.0 1073.0,467.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1081.0" y="488.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1246.0" y="511.0" width="330.0" height="173.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="1246.0" y="511.0" width="330.0" height="47.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="1258.0" y="528.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">mental_models</text>
+<text x="1258.0" y="547.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · List[Node] · 5 字段 · SQLite+FTS5</text>
+<text x="1258.0" y="572.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• create  ← gate_in.create_mental_model</text>
+<text x="1258.0" y="589.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• refresh_start  ← gate_in.refresh_mental_model |</text>
+<text x="1268.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">mental_models.create</text>
+<text x="1258.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• attach  ← bank.reflect_start</text>
+<text x="1258.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• save（条件）  ← reflector.step</text>
+<text x="1258.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• list  ← gate_in.list_mental_models</text>
+<path d="M1393.0,467.0 C1393.0,488.0 1393.0,488.0 1393.0,509.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1385.0" y="488.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1429.0,509.0 C1429.0,488.0 1429.0,488.0 1429.0,467.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1437.0" y="488.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1602.0" y="511.0" width="330.0" height="275.0" rx="10.0" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+<rect x="1602.0" y="511.0" width="330.0" height="81.0" rx="10.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+<text x="1614.0" y="528.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">memory</text>
+<text x="1614.0" y="547.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">View · Graph[Node] · 23 字段 ·</text>
+<text x="1614.0" y="564.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">SQLite+向量+FTS5 · 边: temporal/semantic/cause</text>
+<text x="1614.0" y="581.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">d_by/mentions/derived_from</text>
+<text x="1614.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• retain  ← embedder.embed_units</text>
+<text x="1614.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• semantic  ← embedder.embed_recall</text>
+<text x="1614.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• bm25  ← embedder.embed_recall</text>
+<text x="1614.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• graph  ← embedder.embed_recall</text>
+<text x="1614.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• temporal（条件）  ← embedder.embed_recall</text>
+<text x="1614.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• reflect_search  ← embedder.embed_reflect</text>
+<text x="1614.0" y="708.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• unconsolidated（条件）  ← gate_in.consolidate</text>
+<text x="1624.0" y="725.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">| memory.retain | memory.apply_consolidation</text>
+<text x="1614.0" y="742.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• apply_consolidation  ←</text>
+<text x="1624.0" y="759.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">embedder.embed_observations</text>
+<path d="M1749.0,467.0 C1749.0,488.0 1749.0,488.0 1749.0,509.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="1741.0" y="488.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<path d="M1785.0,509.0 C1785.0,488.0 1785.0,488.0 1785.0,467.0" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#ah2563eb)"/>
+<text x="1793.0" y="488.0" font-size="12" fill="#2563eb" text-anchor="start" dominant-baseline="central">发</text>
+<rect x="1958.0" y="511.0" width="330.0" height="258.0" rx="10.0" fill="#ffffff" stroke="#16a34a" stroke-width="1.6"/>
+<rect x="1958.0" y="511.0" width="330.0" height="47.0" rx="10.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6"/>
+<text x="1970.0" y="528.0" font-size="15" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">gate_out</text>
+<text x="1970.0" y="547.0" font-size="12" fill="#444" text-anchor="start" dominant-baseline="central">门控（收）</text>
+<text x="1970.0" y="572.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• retain  ← memory.retain</text>
+<text x="1970.0" y="589.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• retain_unchanged（条件） → 返回 retain  ←</text>
+<text x="1980.0" y="606.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">extractor.extract</text>
+<text x="1970.0" y="623.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• recall  ← booster.boost</text>
+<text x="1970.0" y="640.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• reflect（条件）  ← reflector.step</text>
+<text x="1970.0" y="657.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• consolidate（条件）  ← memory.apply_consolida</text>
+<text x="1980.0" y="674.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">tion</text>
+<text x="1970.0" y="691.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• set_bank  ← bank.set</text>
+<text x="1970.0" y="708.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• create_mental_model  ← mental_models.save</text>
+<text x="1970.0" y="725.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• refresh_mental_model  ← mental_models.save</text>
+<text x="1970.0" y="742.0" font-size="12" fill="#222" text-anchor="start" dominant-baseline="central">• list_mental_models  ← mental_models.list</text>
+<path d="M2105.0,467.0 C2105.0,488.0 2105.0,488.0 2105.0,509.0" fill="none" stroke="#16a34a" stroke-width="1.4" marker-end="url(#ah16a34a)"/>
+<text x="2097.0" y="488.0" font-size="12" fill="#16a34a" text-anchor="end" dominant-baseline="central">收</text>
+<rect x="-6.0" y="401.0" width="2834.0" height="64.0" rx="12.0" fill="#e5e7eb" stroke="#374151" stroke-width="2"/>
+<text x="14.0" y="421.0" font-size="16" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">消息队列（只追加 · 唯一的真实消息来源）</text>
+<rect x="14.0" y="437.0" width="39.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="33.5" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">seq</text>
+<rect x="59.0" y="437.0" width="54.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="86.0" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">plugin</text>
+<rect x="119.0" y="437.0" width="40.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="139.0" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">rule</text>
+<rect x="165.0" y="437.0" width="51.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="190.5" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">op_id</text>
+<rect x="222.0" y="437.0" width="109.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="276.5" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">content (JSON)</text>
+<rect x="337.0" y="437.0" width="54.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="364.0" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">inputs</text>
+<rect x="397.0" y="437.0" width="29.0" height="20.0" rx="4.0" fill="#ffffff" stroke="#9ca3af" stroke-width="1"/>
+<text x="411.5" y="447.0" font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central">ts</text>
+<text x="2814.0" y="433.0" font-size="12" fill="#374151" text-anchor="end" dominant-baseline="central">13 个 Plugin · 44 种消息来源（plugin.rule）· 另有每条规则的 #error 消息</text>
+</g></svg>

@@ -40,7 +40,7 @@ def test_conditions_and_operators():
 
 
 def test_spec_zip_md5_example():
-    out = X.evaluate("zip(${facts.items}, embedding=${vecs}, hash=md5(${facts.items[*].text}))",
+    out = X.evaluate("=zip(${facts.items}, embedding=${vecs}, hash=md5(${facts.items[*].text}))",
                      dict(CTX, vecs=[[1.0], [2.0]]))
     assert out[0]["embedding"] == [1.0] and out[1]["text"] == "y"
     assert len(out[0]["hash"]) == 32 and out[0]["hash"] != out[1]["hash"]
@@ -66,7 +66,8 @@ def test_collection_builtins():
 def test_string_mode_classification():
     assert X.string_mode("${a}") == "ref"
     assert X.string_mode("=1+1") == "expr"
-    assert X.string_mode("len(${a}) > 0") == "expr"
+    assert X.string_mode("len(${a}) > 0") == "template"      # only '=' makes an expression
+    assert X.looks_like_expression("len(${a}) > 0") and X.looks_like_expression("zip(${a})")
     assert X.string_mode("hello ${a}") == "template"
     assert X.string_mode("lenient text (not a call)") == "literal"
 

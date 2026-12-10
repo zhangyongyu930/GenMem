@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from . import expr as X
-from .execs import run_exec
+from .execs import ExecRuntime
 from .providers import Providers
 from .queue import Message, MessageQueue, now_iso
 from .spec import ERROR_SUFFIX, Plugin, Rule, System, load_system
@@ -307,10 +307,7 @@ class Engine:
                 raise GenMemError(f"{op}: missing input '{k}'")
             chk = _TYPE_CHECKS.get(d["type"])
             if chk and not chk(data[k]):
-                if d["type"] == "list" and isinstance(data[k], (str, dict)):
-                    data[k] = [data[k]]
-                else:
-                    raise GenMemError(f"{op}: input '{k}' must be {d['type']}, got {type(data[k]).__name__}")
+                raise GenMemError(f"{op}: input '{k}' must be {d['type']}, got {type(data[k]).__name__}")
         return data
 
     def _unhandled_error(self, op_id: str) -> Optional[Message]:
@@ -424,8 +421,8 @@ class Engine:
                 if rule.has_else and not existing:
                     self._emit(st, rule, op_id, seqs, else_out)
                 return
-            named = rt.run(rule.do or [], ctx)
-            out = X.evaluate(rule.output, ctx) if rule.has_output else named
+            last = rt.run(rule.steps, ctx)
+            out = _output(rule, ctx, last)
             rt.store.release(sp)
             stat.fired += 1
             if existing:
@@ -466,12 +463,12 @@ class Engine:
             return
         if p.kind == "gate_out":
             try:
-                if rule.has_output:
-                    out = X.evaluate(rule.output, ctx)
-                else:
-                    out = ctx[rule.needs[0].alias] if len(rule.needs) == 1 else {a: ctx[a] for a in inputs}
-            except Exception as e:  # noqa: BLE001
-                out = {"error": str(e)}
+                default = ctx[rule.needs[0].alias] if len(rule.needs) == 1 else {a: ctx[a] for a in inputs}
+                out = _output(rule, ctx, default)
+            except Exception as e:  # noqa: BLE001 – same contract as every other rule
+                stat.errors += 1
+                self._emit(st, rule, op_id, seqs, _err(st, rule, e), error=True)
+                return
             stat.fired += 1
             m = self._emit(st, rule, op_id, seqs, out)
             if m is not None:
@@ -492,10 +489,9 @@ class Engine:
         try:
             for attempt in range(rule.retry + 1):
                 try:
-                    result = run_exec(st.plugin, rule, ctx, self.providers)
-                    c2 = dict(ctx)
-                    c2["result"] = result
-                    out = X.evaluate(rule.output, c2) if rule.has_output else result
+                    c2 = dict(ctx)          # each attempt starts from the rule inputs
+                    last = ExecRuntime(st.plugin, rule, self.providers).run(rule.steps, c2)
+                    out = _output(rule, c2, last)
                     stat.fired += 1
                     return "ok", out
                 except Exception as e:  # noqa: BLE001
@@ -516,6 +512,11 @@ class Engine:
         target = rule.returns_for or rule.name
         if self.op_names.get(msg.op_id) == target and msg.op_id not in self.results:
             self.results[msg.op_id] = ("ok", msg.data)
+
+
+def _output(rule: Rule, ctx: Dict[str, Any], last: Any) -> Any:
+    """`output` template, or – when omitted – the result of the last step (spec_new §4.5)."""
+    return X.evaluate(rule.output, ctx) if rule.has_output else last
 
 
 def _err(st: PluginState, rule: Rule, e: Optional[BaseException], attempts: int = 1) -> Dict[str, Any]:

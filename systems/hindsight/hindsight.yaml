@@ -347,27 +347,30 @@ plugins:
         when: ${b.doc.changed}
         retry: 2
         do:
-          map: ${b.doc.chunks}
-          item: chunk
-          vars:
-            mission_section: "=if(${b.mission}, 'MISSION: ' + ${b.mission}, '')"
-            event_date: ${b.doc.event_date}
-            chunk_context: "=coalesce(${b.doc.req.context}, 'N/A')"
-            neighbours: "=if(len(${b.doc.chunks}) > 1, '(chunk ' + str(${chunk.chunk_index}) + ' of ' + str(len(${b.doc.chunks})) + ')', '')"
-          prompt: prompts/extract.md
-          output_schema:
-            facts:
-              - what: str
-                "when?": str
-                "where?": str
-                "who?": str
-                "why?": str
-                fact_kind: "enum(conversation,event)"
-                "occurred_start?": str
-                "occurred_end?": str
-                fact_type: "enum(world,assistant)"
-                entities: [str]
-                "causal_relations?": [{target_index: int, relation_type: str}]
+          - foreach: ${b.doc.chunks}
+            item: chunk
+            as: result
+            do:
+              - {let: "=if(${b.mission}, 'MISSION: ' + ${b.mission}, '')", as: mission_section}
+              - {let: ${b.doc.event_date}, as: event_date}
+              - {let: "=coalesce(${b.doc.req.context}, 'N/A')", as: chunk_context}
+              - let: "=if(len(${b.doc.chunks}) > 1, '(chunk ' + str(${chunk.chunk_index}) + ' of ' + str(len(${b.doc.chunks})) + ')', '')"
+                as: neighbours
+              - call:
+                  prompt: prompts/extract.md
+                  output_schema:
+                    facts:
+                      - what: str
+                        "when?": str
+                        "where?": str
+                        "who?": str
+                        "why?": str
+                        fact_kind: "enum(conversation,event)"
+                        "occurred_start?": str
+                        "occurred_end?": str
+                        fact_type: "enum(world,assistant)"
+                        entities: [str]
+                        "causal_relations?": [{target_index: int, relation_type: str}]
         output:
           facts: "=explode(set(${b.doc.chunks}, facts=${result[*].facts}), 'facts', as='fact')"
           doc: ${b.doc}
@@ -383,21 +386,22 @@ plugins:
         when: len(${u.facts}) > 0
         retry: 2
         do:
-          vars:
-            mission_section: ""
-            facts_block: "=lines(${u.facts}, '[{node_id}] {text} (mentioned_at={mentioned_at})')"
-            observations_block: "=lines(${u.observations}, '{\"id\": \"{node_id}\", \"text\": \"{text}\", \"mentioned_at\": \"{mentioned_at}\"}')"
-          prompt: prompts/consolidate.md
-          output_schema:
-            facts:
-              - fact_id: str
-                "about?": str
-                kind: "enum(lasting,momentary)"
-                existing: [{observation_id: str, "observation_about?": str, effect: "enum(unrelated,repeats,changes,ends)", "observation_text?": str, "text?": str}]
-                adds: "enum(yes,no)"
-                new: [str]
-                "same_as_fact?": str
-            "deletes?": [{observation_id: str, "merged_into?": str}]
+          - {let: "", as: mission_section}
+          - {let: "=lines(${u.facts}, '[{node_id}] {text} (mentioned_at={mentioned_at})')", as: facts_block}
+          - let: "=lines(${u.observations}, '{\"id\": \"{node_id}\", \"text\": \"{text}\", \"mentioned_at\": \"{mentioned_at}\"}')"
+            as: observations_block
+          - call:
+              prompt: prompts/consolidate.md
+              output_schema:
+                facts:
+                  - fact_id: str
+                    "about?": str
+                    kind: "enum(lasting,momentary)"
+                    existing: [{observation_id: str, "observation_about?": str, effect: "enum(unrelated,repeats,changes,ends)", "observation_text?": str, "text?": str}]
+                    adds: "enum(yes,no)"
+                    new: [str]
+                    "same_as_fact?": str
+                "deletes?": [{observation_id: str, "merged_into?": str}]
         output:
           # facts → actions (consolidator._FactBatchResponse.to_actions); every input fact is marked consolidated
           new_obs: "=explode(filter(filter(set(${result.facts}, fact_id=${u.facts[*].node_id}), kind='lasting'), adds='yes'), 'new', as='obs_text')"
@@ -415,15 +419,18 @@ plugins:
         needs: [{from: memory.reflect_search, as: s}]
         retry: 1
         do:
-          vars:
-            role_line: "=if(${s.mission}, 'Your mission: ' + ${s.mission}, 'You are a helpful assistant with a long-term memory.')"
-            disposition_lines: "=join([if(${s.disposition.skepticism} >= 4, 'Be skeptical: demand corroboration before trusting a memory.', if(${s.disposition.skepticism} <= 2, 'Be trusting: take memories at face value.', 'Weigh memories with moderate skepticism.')), if(${s.disposition.literalism} >= 4, 'Interpret the question literally.', if(${s.disposition.literalism} <= 2, 'Read between the lines of the question.', 'Balance literal and inferred meaning.')), if(${s.disposition.empathy} >= 4, 'Answer with warmth and attention to feelings.', if(${s.disposition.empathy} <= 2, 'Answer matter-of-factly.', 'Be considerate but direct.'))])"
-            force_line: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: you MUST answer now with done=true.', '')"
-            context_line: "=if(${s.context}, 'Context: ' + ${s.context}, '')"
-            models_block: "=lines(${s.models}, '- {name}: {content}')"
-            evidence_block: "=lines(${s.evidence}, '[{node_id}] ({kind}, mentioned {mentioned_at}) {text}')"
-          prompt: prompts/reflect.md
-          output_schema: {done: bool, answer: str, "next_query?": str, "memory_ids?": [str]}
+          - let: "=if(${s.mission}, 'Your mission: ' + ${s.mission}, 'You are a helpful assistant with a long-term memory.')"
+            as: role_line
+          - let: "=join([if(${s.disposition.skepticism} >= 4, 'Be skeptical: demand corroboration before trusting a memory.', if(${s.disposition.skepticism} <= 2, 'Be trusting: take memories at face value.', 'Weigh memories with moderate skepticism.')), if(${s.disposition.literalism} >= 4, 'Interpret the question literally.', if(${s.disposition.literalism} <= 2, 'Read between the lines of the question.', 'Balance literal and inferred meaning.')), if(${s.disposition.empathy} >= 4, 'Answer with warmth and attention to feelings.', if(${s.disposition.empathy} <= 2, 'Answer matter-of-factly.', 'Be considerate but direct.'))])"
+            as: disposition_lines
+          - let: "=if(${s.iteration} + 1 >= ${s.max_iterations}, ' This is the LAST iteration: you MUST answer now with done=true.', '')"
+            as: force_line
+          - {let: "=if(${s.context}, 'Context: ' + ${s.context}, '')", as: context_line}
+          - {let: "=lines(${s.models}, '- {name}: {content}')", as: models_block}
+          - {let: "=lines(${s.evidence}, '[{node_id}] ({kind}, mentioned {mentioned_at}) {text}')", as: evidence_block}
+          - call:
+              prompt: prompts/reflect.md
+              output_schema: {done: bool, answer: str, "next_query?": str, "memory_ids?": [str]}
         output: "=merge(${s}, iteration=${s.iteration} + 1, done=${result.done} or ${s.iteration} + 1 >= ${s.max_iterations}, answer=${result.answer}, search_query=coalesce(${result.next_query}, ${s.search_query}), based_on=coalesce(${result.memory_ids}, pluck(${s.evidence}, 'node_id')))"
 
   - name: embedder

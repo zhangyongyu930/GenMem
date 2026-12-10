@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1509" height="1575" viewBox="0 0 1509 1575" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<defs><marker id="ah555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="ah7c3aed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker><marker id="ahdc2626" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker></defs>
+<rect width="1509" height="1575" fill="#ffffff"/>
+<g transform="translate(20,20)">
+<text x="0.0" y="0.0" font-size="22" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">Hindsight 1.3.1 — GenMem 形式：各操作的消息流</text>
+<text x="0.0" y="26.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">由 systems/hindsight/hindsight.yaml 自动生成。每个方框是一条规则（plugin · 类型），每条箭头是一条经由消息队列传递的消息：上游规则发出 plugin.rule，下游订阅它的规则在同一 op_id 上收齐输入后触发。</text>
+<text x="0.0" y="45.0" font-size="13" fill="#555" text-anchor="start" dominant-baseline="central">紫色虚线 = 有界循环（由 when 终止）；红色虚线 = 订阅 #error 失败消息；门控（收）之后仍在继续的分支 = 后续分支（同一 op_id）。</text>
+<rect x="0.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+<text x="32.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（发）</text>
+<rect x="114.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.2"/>
+<text x="146.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">View 规则</text>
+<rect x="224.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.2"/>
+<text x="256.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · llm</text>
+<rect x="339.0" y="69.0" width="26.0" height="18.0" rx="4.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="371.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">执行 · 其他引擎</text>
+<rect x="485.0" y="69.0" width="26.0" height="18.0" rx="9.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="517.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">门控（收）</text>
+<path d="M599.0,78.0 C616.0,78.0 616.0,78.0 633.0,78.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<text x="641.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">消息</text>
+<path d="M687.0,78.0 C704.0,78.0 704.0,78.0 721.0,78.0" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<text x="729.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">循环</text>
+<path d="M775.0,78.0 C792.0,78.0 792.0,78.0 809.0,78.0" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ahdc2626)"/>
+<text x="817.0" y="78.0" font-size="12" fill="#333" text-anchor="start" dominant-baseline="central">#error</text>
+<rect x="0.0" y="99.0" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="112.0" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">retain(content, context, timestamp, document_id, tags)</text>
+<path d="M131.0,274.9 C159.0,274.9 159.0,274.9 187.0,274.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M325.0,274.9 C353.0,274.9 353.0,268.9 381.0,268.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M482.0,268.9 C510.0,268.9 510.0,259.9 538.0,259.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M698.0,259.9 C726.0,259.9 726.0,212.2 754.0,212.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M698.0,259.9 C738.0,259.9 738.0,295.5 778.0,295.5" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M970.0,212.2 C998.0,212.2 998.0,222.9 1026.0,222.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1147.0,222.9 C1191.0,222.9 1191.0,269.1 1235.0,269.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1147.0,222.9 C1175.0,222.9 1175.0,185.8 1203.0,185.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="249.3" width="131.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="65.5" y="266.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">retain</text>
+<text x="65.5" y="284.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="187.0" y="249.3" width="138.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="256.0" y="266.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">store</text>
+<text x="256.0" y="284.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">documents · View</text>
+<rect x="381.0" y="243.4" width="101.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="431.5" y="260.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">for_retain</text>
+<text x="431.5" y="278.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">bank · View</text>
+<rect x="1203.0" y="144.0" width="221.0" height="83.5" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="1313.5" y="161.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">unconsolidated</text>
+<text x="1313.5" y="179.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<text x="1313.5" y="195.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when coalesce(t.remaining, 1) &gt; 0</text>
+<text x="1313.5" y="211.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">→ 后续流程同 consolidate 操作</text>
+<rect x="1026.0" y="197.3" width="121.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="1086.5" y="214.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">retain</text>
+<text x="1086.5" y="232.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="538.0" y="226.3" width="160.0" height="67.3" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="618.0" y="243.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">extract</text>
+<text x="618.0" y="261.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">extractor · 执行 · llm</text>
+<text x="618.0" y="277.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when b.doc.changed</text>
+<rect x="754.0" y="178.6" width="216.0" height="67.3" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="862.0" y="196.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">embed_units</text>
+<text x="862.0" y="213.6" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">embedder · 执行 · embedding</text>
+<text x="862.0" y="229.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when len(x.facts) &gt; 0</text>
+<rect x="1235.0" y="243.5" width="157.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1313.5" y="260.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">retain</text>
+<text x="1313.5" y="278.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<rect x="778.0" y="261.9" width="168.0" height="67.3" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="862.0" y="279.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">retain_unchanged</text>
+<text x="862.0" y="296.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<text x="862.0" y="313.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when not x.doc.changed</text>
+<rect x="0.0" y="366.2" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="379.2" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">recall(query, types, budget, max_tokens, rerank, start_date, end_date)</text>
+<path d="M131.0,590.3 C159.0,590.3 159.0,590.3 187.0,590.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M403.0,590.3 C450.0,612.1 497.0,721.0 544.0,721.0 C591.0,721.0 638.0,612.0 685.0,590.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M403.0,590.3 C443.2,590.3 443.2,670.4 483.5,670.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M403.0,590.3 C443.2,590.3 443.2,603.3 483.5,603.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M403.0,590.3 C403.0,513.5 483.5,513.5 483.5,436.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M403.0,590.3 C431.0,590.3 431.0,520.0 459.0,520.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M629.0,520.0 C657.0,520.0 657.0,590.2 685.0,590.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M604.5,436.7 C604.5,513.5 685.0,513.5 685.0,590.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M604.5,603.3 C644.8,603.3 644.8,590.2 685.0,590.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M604.5,670.4 C644.8,670.4 644.8,590.2 685.0,590.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M818.0,590.2 C846.0,590.2 846.0,589.8 874.0,589.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1050.0,589.8 C1078.0,589.8 1078.0,589.4 1106.0,589.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1256.0,589.4 C1284.0,589.4 1284.0,589.1 1312.0,589.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="564.8" width="131.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="65.5" y="582.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">recall</text>
+<text x="65.5" y="599.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="483.5" y="411.2" width="121.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="544.0" y="428.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">semantic</text>
+<text x="544.0" y="446.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="459.0" y="478.3" width="170.0" height="83.5" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="544.0" y="495.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">temporal</text>
+<text x="544.0" y="513.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<text x="544.0" y="529.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when q.req.start_date or</text>
+<text x="544.0" y="545.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">q.req.end_date</text>
+<rect x="483.5" y="577.8" width="121.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="544.0" y="595.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">graph</text>
+<text x="544.0" y="612.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="483.5" y="644.9" width="121.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="544.0" y="662.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">bm25</text>
+<text x="544.0" y="679.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="187.0" y="564.8" width="216.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="295.0" y="582.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">embed_recall</text>
+<text x="295.0" y="599.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">embedder · 执行 · embedding</text>
+<rect x="685.0" y="564.7" width="133.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="751.5" y="582.1" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">fuse</text>
+<text x="751.5" y="599.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">fuser · 执行 · rrf</text>
+<rect x="874.0" y="556.1" width="176.0" height="67.3" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="962.0" y="573.6" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">rerank</text>
+<text x="962.0" y="591.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">reranker · 执行 · rerank</text>
+<text x="962.0" y="607.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when f.req.rerank</text>
+<rect x="1106.0" y="563.8" width="150.0" height="51.1" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1181.0" y="581.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">boost</text>
+<text x="1181.0" y="598.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">booster · 执行 · rrf</text>
+<rect x="1312.0" y="563.6" width="157.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1390.5" y="581.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">recall</text>
+<text x="1390.5" y="598.6" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<rect x="0.0" y="767.0" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="780.0" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">reflect(query, context, max_iterations)</text>
+<path d="M131.0,898.9 C159.0,898.9 159.0,898.9 187.0,898.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M289.0,898.9 C317.0,898.9 317.0,899.0 345.0,899.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M506.0,899.0 C534.0,899.0 534.0,899.2 562.0,899.2" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M778.0,899.2 C806.0,899.2 806.0,874.0 834.0,874.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M955.0,874.0 C983.0,874.0 983.0,899.4 1011.0,899.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1156.0,924.9 C1162.7,930.0 1276.3,950.5 1176.0,955.6 C1075.7,960.7 654.3,959.4 554.0,955.6 C453.7,951.8 567.3,936.6 574.0,932.9" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<path d="M1168.0,899.4 C1204.2,899.4 1204.2,945.1 1240.5,945.1" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1168.0,899.4 C1196.0,899.4 1196.0,853.7 1224.0,853.7" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="873.3" width="131.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="65.5" y="890.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">reflect</text>
+<text x="65.5" y="908.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="187.0" y="873.3" width="102.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="238.0" y="890.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">reflect_start</text>
+<text x="238.0" y="908.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">bank · View</text>
+<rect x="345.0" y="873.5" width="161.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="425.5" y="890.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">attach</text>
+<text x="425.5" y="908.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<rect x="1224.0" y="812.0" width="190.0" height="83.5" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="1319.0" y="829.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">save</text>
+<text x="1319.0" y="847.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<text x="1319.0" y="863.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when s.done and s.mode ==</text>
+<text x="1319.0" y="879.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">'refresh'</text>
+<rect x="834.0" y="848.5" width="121.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="894.5" y="865.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">reflect_search</text>
+<text x="894.5" y="883.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="1011.0" y="873.8" width="157.0" height="51.1" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="1089.5" y="891.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">step</text>
+<text x="1089.5" y="908.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">reflector · 执行 · llm</text>
+<rect x="562.0" y="865.6" width="216.0" height="67.3" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="670.0" y="883.0" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">embed_reflect</text>
+<text x="670.0" y="900.6" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">embedder · 执行 · embedding</text>
+<text x="670.0" y="916.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when not s.done</text>
+<rect x="1240.5" y="911.5" width="157.0" height="67.3" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1319.0" y="928.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">reflect</text>
+<text x="1319.0" y="946.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<text x="1319.0" y="962.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when s.done</text>
+<rect x="0.0" y="1015.8" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="1028.8" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">consolidate(batch_size)</text>
+<text x="204.0" y="1029.8" font-size="12" fill="#666" text-anchor="start" dominant-baseline="central">定时操作</text>
+<path d="M131.0,1135.9 C159.0,1135.9 159.0,1135.9 187.0,1135.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M408.0,1135.9 C436.0,1135.9 436.0,1106.6 464.0,1106.6" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M644.0,1106.6 C672.0,1106.6 672.0,1102.5 700.0,1102.5" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M916.0,1102.5 C944.0,1102.5 944.0,1135.9 972.0,1135.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1118.0,1135.9 C1146.0,1135.9 1146.0,1135.9 1174.0,1135.9" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1106.0,1161.4 C1112.7,1167.9 1280.5,1193.8 1126.0,1200.3 C971.5,1206.7 333.5,1205.4 179.0,1200.3 C24.5,1195.1 192.3,1174.7 199.0,1169.5" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ah7c3aed)"/>
+<rect x="0.0" y="1110.3" width="131.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="65.5" y="1127.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">consolidate</text>
+<text x="65.5" y="1145.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="972.0" y="1110.3" width="146.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="1045.0" y="1127.8" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">apply_consolidation</text>
+<text x="1045.0" y="1145.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<rect x="187.0" y="1102.2" width="221.0" height="67.3" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="297.5" y="1119.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">unconsolidated</text>
+<text x="297.5" y="1137.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">memory · View</text>
+<text x="297.5" y="1153.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when coalesce(t.remaining, 1) &gt; 0</text>
+<rect x="464.0" y="1072.9" width="180.0" height="67.3" rx="8.0" fill="#fce7f3" stroke="#db2777" stroke-width="1.4"/>
+<text x="554.0" y="1090.4" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">consolidate</text>
+<text x="554.0" y="1107.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">consolidator · 执行 · llm</text>
+<text x="554.0" y="1124.1" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when len(u.facts) &gt; 0</text>
+<rect x="700.0" y="1060.8" width="216.0" height="83.5" rx="8.0" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="808.0" y="1078.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">embed_observations</text>
+<text x="808.0" y="1095.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">embedder · 执行 · embedding</text>
+<text x="808.0" y="1112.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when len(c.new_obs) +</text>
+<text x="808.0" y="1128.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">len(c.changed) &gt; 0</text>
+<rect x="1174.0" y="1102.2" width="158.0" height="67.3" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1253.0" y="1119.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">consolidate</text>
+<text x="1253.0" y="1137.2" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<text x="1253.0" y="1153.4" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">when a.remaining == 0</text>
+<rect x="0.0" y="1237.3" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="1250.3" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">set_bank(mission, disposition)</text>
+<path d="M131.0,1307.8 C159.0,1307.8 159.0,1307.8 187.0,1307.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M288.0,1307.8 C316.0,1307.8 316.0,1307.8 344.0,1307.8" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="1282.3" width="131.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="65.5" y="1299.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">set_bank</text>
+<text x="65.5" y="1317.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="187.0" y="1282.3" width="101.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="237.5" y="1299.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">set</text>
+<text x="237.5" y="1317.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">bank · View</text>
+<rect x="344.0" y="1282.3" width="157.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="422.5" y="1299.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">set_bank</text>
+<text x="422.5" y="1317.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+<rect x="571.0" y="1237.3" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="585.0" y="1250.3" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">create_mental_model(name, source_query)</text>
+<path d="M730.0,1324.0 C758.0,1324.0 758.0,1324.0 786.0,1324.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M947.0,1324.0 C975.0,1324.0 975.0,1324.0 1003.0,1324.0" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="571.0" y="1298.5" width="159.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="650.5" y="1315.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">create_mental_model</text>
+<text x="650.5" y="1333.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="1003.0" y="1282.3" width="217.0" height="83.5" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="1111.5" y="1299.7" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">refresh_start</text>
+<text x="1111.5" y="1317.3" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<text x="1111.5" y="1333.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">→ 后续流程同 refresh_mental_mo</text>
+<text x="1111.5" y="1349.7" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">del 操作</text>
+<rect x="786.0" y="1298.5" width="161.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="866.5" y="1315.9" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">create</text>
+<text x="866.5" y="1333.5" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<rect x="0.0" y="1402.8" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="14.0" y="1415.8" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">refresh_mental_model(name)</text>
+<path d="M166.0,1481.4 C194.0,1481.4 194.0,1481.4 222.0,1481.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M383.0,1481.4 C411.0,1481.4 411.0,1481.4 439.0,1481.4" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="0.0" y="1455.9" width="166.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="83.0" y="1473.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">refresh_mental_model</text>
+<text x="83.0" y="1490.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="439.0" y="1447.8" width="171.0" height="67.3" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="524.5" y="1465.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">reflect_start</text>
+<text x="524.5" y="1482.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">bank · View</text>
+<text x="524.5" y="1499.0" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">→ 后续流程同 reflect 操作</text>
+<rect x="222.0" y="1455.9" width="161.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="302.5" y="1473.3" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">refresh_start</text>
+<text x="302.5" y="1490.9" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<rect x="680.0" y="1402.8" width="5.0" height="26.0" rx="2.0" fill="#374151" stroke="none" stroke-width="1.2"/>
+<text x="694.0" y="1415.8" font-size="17" fill="#111" text-anchor="start" dominant-baseline="central" font-weight="bold">list_mental_models()</text>
+<path d="M823.0,1473.3 C851.0,1473.3 851.0,1473.3 879.0,1473.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<path d="M1040.0,1473.3 C1068.0,1473.3 1068.0,1473.3 1096.0,1473.3" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ah555)"/>
+<rect x="680.0" y="1447.8" width="143.0" height="51.1" rx="8.0" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="751.5" y="1465.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">list_mental_models</text>
+<text x="751.5" y="1482.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">门控（发） gate_in</text>
+<rect x="879.0" y="1447.8" width="161.0" height="51.1" rx="8.0" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+<text x="959.5" y="1465.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">list</text>
+<text x="959.5" y="1482.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">mental_models · View</text>
+<rect x="1096.0" y="1447.8" width="157.0" height="51.1" rx="8.0" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="1174.5" y="1465.2" font-size="14" fill="#111" text-anchor="middle" dominant-baseline="central" font-weight="bold">list_mental_models</text>
+<text x="1174.5" y="1482.8" font-size="12" fill="#444" text-anchor="middle" dominant-baseline="central">gate_out · 门控（收）</text>
+</g></svg>

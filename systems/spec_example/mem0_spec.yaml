@@ -76,7 +76,7 @@ plugins:
         when: len(${ex.facts}) > 0
         do: {texts: ${ex.facts[*].text}}
         output:
-          facts: zip(${ex.facts}, embedding=${result}, hash=md5(${ex.facts[*].text}))
+          facts: "=zip(${ex.facts}, embedding=${result}, hash=md5(${ex.facts[*].text}))"
         else: {facts: []}
 
       - name: embed_query

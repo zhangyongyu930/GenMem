@@ -2,7 +2,7 @@
 
 | 目录 | 来源 | 声明行数（不含注释和空行） | prompt 行数 | 对应的原实现（主要文件） |
 |---|---|---|---|---|
-| `spec_example/mem0_spec.yaml` | spec.md §10.3 | 102 | 11 | — |
+| `spec_example/mem0_spec.yaml` | spec.md §10.3（按 spec_new 改写） | 102 | 11 | — |
 | `mem0/mem0.yaml` | `3rdMem/mem0-2.2.1` | 388 | 78 | `memory/main.py` 3912 行 |
 | `hindsight/hindsight.yaml` | `3rdMem/hindsight-1.3.1` | 477 | 90 | `retain/orchestrator.py` 5056 行 + `consolidation/consolidator.py` 4525 行 + recall / reflect … |
 | `honcho/honcho.yaml` | `3rdMem/honcho-3.8.0` | 540 | 130 | `deriver/`、`crud/document.py` 2214 行、`dreamer/`、`dialectic/`、`utils/summarizer.py` … |
@@ -46,7 +46,7 @@
 | Hindsight | GenMem |
 |---|---|
 | documents / chunks，按 content hash 做增量 retain，3000 字符分块 | `documents.store`（`upsert` 文档；hash 不变时 `when` 跳过，`gate_out.retain_unchanged` 直接返回） |
-| 每个分块调用一次 LLM 抽取事实（what/when/where/who/why、fact_kind、fact_type、entities、causal_relations） | `extractor.extract`（`map` 逐块；`explode` 展平） |
+| 每个分块调用一次 LLM 抽取事实（what/when/where/who/why、fact_kind、fact_type、entities、causal_relations） | `extractor.extract`（`foreach` + `call` 逐块；`explode` 展平） |
 | 拼接文本 `what \| When: … \| Involving: …`（跳过 N/A），把日期和实体加进 embedding 文本 | `embedder.embed_units`（`fmt` + `re_replace`） |
 | memory_units 和 entities、unit_entities、memory_links | `memory` graph View：`kind: unit/entity/observation`，边类型 `mentions/semantic/temporal/caused_by/derived_from` |
 | 语义链接：同 fact_type、top 50、cos ≥ 0.7 | `memory.retain` 中的 `vector_search` + `link weight: score` |
@@ -74,7 +74,7 @@
 | Honcho | GenMem |
 |---|---|
 | messages：seq_in_session、token_count、分块 embedding | `embedder.embed_messages` → `messages.store`（`foreach` + `count` 依次编号） |
-| deriver：`minimal_deriver_prompt`，消息格式 `<message idx peer target time>`，输出 `{"explicit": [{source_indices, content}]}` | `deriver.derive`（`map` 遍历本批的每个 peer；`equals` 计算 target 标记） |
+| deriver：`minimal_deriver_prompt`，消息格式 `<message idx peer target time>`，输出 `{"explicit": [{source_indices, content}]}` | `deriver.derive`（`foreach` + `call` 遍历本批的每个 peer；`equals` 计算 target 标记） |
 | `save_representation`：去重（完全匹配加语义距离 ≤ 0.05），`times_derived` 加一，记录 conclusion_source_messages | `conclusions.save_explicit`（`insert_new key + similar 0.95 + on_existing inc`；`lookup` 把 source_indices 映射成 message_ids） |
 | summary：每 20 / 60 条消息，带上一次摘要，纯文本 | `messages.summary_window` → `summaries.previous` → `summarizer.short/long`（`json: false`）→ `summaries.save` |
 | dream 的触发条件：新增 explicit ≥ 50 条 | `collections.bump`（输出 `dream_due`）→ `conclusions.dream_input`（OR 来源：`gate_in.dream` 或 `collections.bump`） |
@@ -115,16 +115,18 @@
 
 ---
 
-## 统计：哪些行为直接声明，哪些需要扩展框架
+## 这些声明用到的语言能力
 
-为了表达这四个系统，在 spec 已有设计之外，对框架做了以下通用扩展。它们都是引擎内置的能力，不是某个系统专用的代码：
+写这四个系统时加到框架里的扩展，现在都是 [`spec_new.md`](../spec_new.md) 的原生内容，对照如下：
 
-- `needs` 支持 OR 来源；单个动作可以带 `when` / `else`。
-- `upsert` 和 `insert_new` 支持 `similar`（语义匹配）、`union`、`inc`、`keep`、`on_existing`、`existing_as`。
-- `update` 支持 `inc`、`append`、`remove`、`replace{unique}`、`insert_line`、`only_if`，失败记在 `<as>_errors`。
-- 图动作 `spread`（扩散激活）。
-- `llm` 支持 `map`（逐项调用）、`vars`、`json: false`；`rrf` 支持 `mode: formula`。
-- 门控发的操作支持 `schedule`，用于后台任务。
-- 内置函数：`explode`、`lift`、`fmt`、`lines`、`lookup`、`take_tokens`、`hours_between`、`re_replace`、`grep`、`minus`、`equals` 等。
+| 能力 | spec_new 章节 |
+|---|---|
+| 统一的步骤模型：`let`、`foreach`、步骤级 `when`/`else`；执行 Plugin 的 `call` | §5 |
+| `needs` 多来源（有界循环、多个入口共用一条链） | §4.2 |
+| `update` 的各种修改操作和 `errors_as`；`upsert`/`insert_new` 的 `similar`、`union`、`inc`、`keep`、`on_existing`、`existing_as` | §7.4 |
+| 带权重和类型的边，`spread` 扩散激活 | §7.4 |
+| `rrf` 的 `mode: formula`；`llm` 的 `json: false`；`transform` 引擎 | §8.3 |
+| 定时操作 `schedule` | §6 |
+| 内置函数：`explode`、`lift`、`fmt`、`lines`、`lookup`、`take_tokens`、`hours_between`、`re_replace`、`grep`、`minus`、`equals` 等 | §4.4 |
 
-四个系统的业务逻辑没有一行 Python：全部是 Plugin、规则、内置动作和 prompt。
+四个系统中都是这些语言能力的组合，没有一行系统专用的 Python。按 spec_new 迁移后，静态检查对它们不报任何错误，也没有"疑似漏写 `=`"的警告；仅剩的警告只有两类，都是有意设计的：有界循环形成的环，以及后续分支末端没有被其他规则需要的输出。

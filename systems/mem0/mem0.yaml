@@ -323,15 +323,15 @@ plugins:
           - {from: memories.similar, as: sim}
         retry: 2
         do:
-          system: prompts/additive_extraction.md
-          prompt: prompts/extraction_user.md
-          vars:
-            last_k: "=join(truncate(fmt(${ctx.last_k}, '{role}: {content}'), 300))"
-            existing: ${sim.existing}
-            new_messages: ${sim.parsed}
-            custom: "=if(${ctx.req.prompt}, '## Custom Instructions\n' + ${ctx.req.prompt}, '')"
-          output_schema:
-            memory: [{id: str, text: str, attributed_to: "enum(user,assistant)", "linked_memory_ids?": [str]}]
+          - {let: "=join(truncate(fmt(${ctx.last_k}, '{role}: {content}'), 300))", as: last_k}
+          - {let: ${sim.existing}, as: existing}
+          - {let: ${sim.parsed}, as: new_messages}
+          - {let: "=if(${ctx.req.prompt}, '## Custom Instructions\n' + ${ctx.req.prompt}, '')", as: custom}
+          - call:
+              system: prompts/additive_extraction.md
+              prompt: prompts/extraction_user.md
+              output_schema:
+                memory: [{id: str, text: str, attributed_to: "enum(user,assistant)", "linked_memory_ids?": [str]}]
         output: {memory: ${result.memory}, req: ${ctx.req}}
 
   - name: procedural                # PROCEDURAL_MEMORY_SYSTEM_PROMPT path
@@ -342,9 +342,10 @@ plugins:
       - name: summarize
         needs: [{from: gate_in.add_procedural, as: req}]
         do:
-          vars: {conversation: "=lines(${req.input.messages}, '{role}: {content}')"}
-          prompt: prompts/procedural.md
-          output_schema: {summary: str}
+          - {let: "=lines(${req.input.messages}, '{role}: {content}')", as: conversation}
+          - call:
+              prompt: prompts/procedural.md
+              output_schema: {summary: str}
         output: {summary: ${result.summary}, req: ${req.input}}
 
   - name: entity_extractor          # replaces spaCy extract_entities_batch
@@ -356,11 +357,14 @@ plugins:
         needs: [{from: [history.record_add, entities.unlink], as: h}]
         when: len(${h.added}) > 0
         do:
-          map: ${h.added}
-          item: mem
-          vars: {texts: "1. ${mem.text}"}
-          prompt: prompts/entities.md
-          output_schema: {items: [{index: int, entities: [{text: str, type: "enum(PROPER,QUOTED,TOPIC,IDENTIFIER)"}]}]}
+          - foreach: ${h.added}
+            item: mem
+            as: result
+            do:
+              - {let: "1. ${mem.text}", as: texts}
+              - call:
+                  prompt: prompts/entities.md
+                  output_schema: {items: [{index: int, entities: [{text: str, type: "enum(PROPER,QUOTED,TOPIC,IDENTIFIER)"}]}]}
         output:
           mentions: "=explode(set(${h.added}, entities=pluck(flatten(${result[*].items}), 'entities')), 'entities', as='entity')"
           user_id: "=coalesce(${h.user_id}, ${h.added[0].user_id})"

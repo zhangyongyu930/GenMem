@@ -897,21 +897,30 @@ _CALL_START_RE = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(")
 
 
 def string_mode(s: str) -> str:
-    """Classify a YAML string: 'ref' | 'expr' | 'template' | 'literal'."""
-    if _SINGLE_REF_RE.match(s.strip()) and s.strip() == s:
-        return "ref"
+    """Classify a YAML value string (spec_new §4):
+      'ref'      – exactly one ${...}: the referenced value, type preserved
+      'expr'     – starts with '=': an expression
+      'template' – contains ${...}: rendered to text
+      'literal'  – anything else"""
     if s.startswith("="):
         return "expr"
-    m = _CALL_START_RE.match(s)
-    if m and m.group(1) in BUILTINS:
-        try:
-            compile_expr(s)
-            return "expr"
-        except ExprError:
-            pass
+    if _SINGLE_REF_RE.match(s):
+        return "ref"
     if REF_RE.search(s):
         return "template"
     return "literal"
+
+
+def looks_like_expression(s: str) -> bool:
+    """A non-'=' string that parses as a builtin call / comparison – probably a forgotten '='."""
+    m = _CALL_START_RE.match(s)
+    if not (m and m.group(1) in BUILTINS) and not (REF_RE.search(s) and re.search(r"\s(==|!=|<=|>=|<|>|and|or)\s", s)):
+        return False
+    try:
+        compile_expr(s)
+        return True
+    except ExprError:
+        return False
 
 
 def render_template(s: str, ctx: Dict[str, Any]) -> str:
